@@ -7,7 +7,7 @@ import { STAGES } from './core.mjs';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
-export function landing(app, scene, form, langBtn) {
+export function landing(app, scene, form, langBtn, menu) {
   const letters = [[0, 200], [213, 155], [381, 56], [450, 191], [655, 194]].map(([x, w], i) => h('span', { style: `--i:${i};--x:${x};--w:${w}` }, h('b')));
   const word = h('h1.word', { 'aria-label': 'UniUU 有你优优' }, letters);
   letters.forEach(l => l.addEventListener('click', e => { burst(e.clientX, e.clientY, 18); l.animate([{ transform: 'none' }, { transform: 'translateY(-34%) rotate(-10deg)' }, { transform: 'translateY(4%) rotate(3deg)' }, { transform: 'none' }], { duration: 760, easing: 'cubic-bezier(.3,1.5,.5,1)' }); }));
@@ -58,7 +58,7 @@ export function landing(app, scene, form, langBtn) {
   const say = (t, p) => h('div.say', {}, h('h2', {}, exact(t).split(/(?<=[，？])/).map(x => h('span.nb', {}, x))), h('p', {}, p));
   const enter = () => document.getElementById('begin').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
   const stops = [
-    h('section.stop.hero', { id: 'top' }, h('div.logo', {}, h('span.mark', { role: 'img', 'aria-label': 'UniUU' }, h('i'))), langBtn, floats, h('div.float.mascot', { 'data-d': -20 }, youyou()), h('div.mid', {}, word, h('p.lead', {}, '有你优优。从第一节课，陪你走到期末。'), h('button.light', { type: 'button', onclick: enter }, '开始走'), h('p.hint', {}, '往下滚动，或者点一点草地'))),
+    h('section.stop.hero', { id: 'top' }, h('div.logo', {}, menu), langBtn, floats, h('div.float.mascot', { 'data-d': -20 }, youyou()), h('div.mid', {}, word, h('p.lead', {}, '有你优优。从第一节课，陪你走到期末。'), h('button.light', { type: 'button', onclick: enter }, '开始走'), h('p.hint', {}, '往下滚动，或者点一点草地'))),
     stop('explain', '', say('老师的课件，走着走着就懂了', '上传 PDF 或 PPT，每一页都换成听得懂的话，并且标出依据在第几页。'), cmp),
     stop('story', '.flip', say('没听懂，就换个讲法', '选一个你熟悉的世界，同一个知识点会变成那里的故事。最后再用要点卡收住。'), h('div', {}, face, worlds)),
     stop('grow', '', say('每一门课，养大一只小精灵', '你学得越多，它长得越大。平时它们在草丛里玩耍、躲猫猫，叫一声就会站成一排。'), h('div.evo', {}, stage, h('div.glass', {}, about, steps))),
@@ -77,7 +77,7 @@ export function landing(app, scene, form, langBtn) {
   const scrolls = () => { const max = document.documentElement.scrollHeight - innerHeight; scene?.walk(max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0); const s = stops.findLast(x => x.getBoundingClientRect().top < innerHeight * .55); if (s && s.id !== here) { here = s.id; nav.querySelectorAll('a').forEach((a, i) => a.classList.toggle('on', names[i][0] === here)); home(); } };
   const move = e => { mouse.x = e.clientX / innerWidth - .5; mouse.y = e.clientY / innerHeight - .5; if (e.pointerType === 'touch') return; letters.forEach(l => { const b = l.getBoundingClientRect(), dx = e.clientX - b.left - b.width / 2, dy = e.clientY - b.top - b.height / 2, k = Math.max(0, 1 - Math.hypot(dx, dy) / 300); l.firstChild.style.transform = k ? `translateY(${-k * 46}px) rotate(${dx * -.045 * k}deg) scale(${1 + k * .1})` : ''; }); };
   const drift = () => { raf = requestAnimationFrame(drift); ease.x = lerp(ease.x, mouse.x, .06); ease.y = lerp(ease.y, mouse.y, .06); if (scrollY < innerHeight * 1.2) floats.forEach(f => { f.style.transform = `translate(${ease.x * f.dataset.d * 2}px, ${ease.y * f.dataset.d * 1.6 - scrollY * (Math.abs(f.dataset.d) / 90)}px)`; }); };
-  const tap = e => { if (!e.target.closest('button, a, input, select, .glass, .compare, .story, .talk, .sheet, .word span')) scene?.bloom(e.clientX, e.clientY); };
+  const tap = e => { if (!e.target.closest('button, a, input, select, .glass, .compare, .story, .talk, .sheet, .word span, .logo-menu')) scene?.bloom(e.clientX, e.clientY); };
   addEventListener('scroll', scrolls, { passive: true }); addEventListener('pointermove', move, { passive: true }); walk.addEventListener('click', tap);
   if (!calm.matches) raf = requestAnimationFrame(drift);
   const seen = new IntersectionObserver(es => es.forEach(x => { if (!x.isIntersecting || x.target.classList.contains('seen')) return; x.target.classList.add('seen'); if (x.target.id === 'explain') sweep(); }), { threshold: .28 }); stops.forEach(s => seen.observe(s));

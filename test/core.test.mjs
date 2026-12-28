@@ -151,3 +151,9 @@ test('学期按日期自动排', async () => {
   const { terms } = await import('../public/lists.mjs');
   assert.deepEqual(terms(new Date(2026, 11, 28)), ['2026 秋季', '2027 春季', '2027 秋季', '2028 春季']); assert.equal(terms(new Date(2027, 0, 9))[0], '2026 秋季'); assert.equal(terms(new Date(2027, 2, 9))[0], '2027 春季');
 });
+
+test('评分：每人一个，可以改，注销后移除', async () => {
+  const { call } = setup(); const a = await join(call, 'A'), b = await join(call, 'B');
+  await call(a, 'rate.set', { stars: 2 }); await call(a, 'rate.set', { stars: 4 }); assert.deepEqual(await call(b, 'rate.set', { stars: 5 }), { mine: 5, count: 2, average: 4.5 });
+  await assert.rejects(call(a, 'rate.set', { stars: 6 }), code('INPUT')); await call(b, 'me.delete'); assert.deepEqual(await call(a, 'rate.get'), { mine: 4, count: 1, average: 4 });
+});

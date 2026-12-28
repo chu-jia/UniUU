@@ -34,6 +34,7 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
   const S = state;
 
   S.elf ||= {}; // 小优助手的对话
+  S.ratings ||= {}; // 每人一个评分，可以改
 
   // ---------- 内部工具 ----------
   const hubKey = c => [c.school, c.code, c.term].map(norm).join('|');
@@ -199,7 +200,7 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
       gone(S.tokens, id => id === uid);
       S.reports = S.reports.filter(r => r.by !== uid);
       for (const u of Object.values(S.users)) u.blocks = u.blocks.filter(b => b.uid !== uid);
-      delete S.timers[uid]; delete S.usage[uid]; delete S.elf[uid]; delete S.users[uid];
+      delete S.timers[uid]; delete S.usage[uid]; delete S.elf[uid]; delete S.ratings[uid]; delete S.users[uid];
       return {};
     },
 
@@ -312,6 +313,9 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
       delete S.wrong[`${l.id}:${q.id}`]; // 报错的题不算进错题本
       return lessonView(l);
     },
+
+    'rate.get'(uid) { const all = Object.values(S.ratings); return { mine: S.ratings[uid] || 0, count: all.length, average: all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length * 10) / 10 : 0 }; },
+    'rate.set'(uid, { stars }) { if (!Number.isInteger(stars) || stars < 1 || stars > 5) fail('INPUT', '请选 1 到 5 星'); S.ratings[uid] = stars; return act['rate.get'](uid); },
 
     'elf.get'(uid) { return elfView(uid); },
     'elf.clear'(uid) { delete S.elf[uid]; return elfView(uid); },

@@ -5,6 +5,7 @@ import { h, calm, glide, burstAt, shake } from './fx.mjs';
 import { createScene } from './scene.mjs';
 import { landing } from './landing.mjs';
 import { spirit, createHelper } from './elf.mjs';
+import { logoMenu } from './menu.mjs';
 import { STAGES } from './core.mjs';
 import { SCHOOLS, terms, OTHER } from './lists.mjs';
 import { readSlides, readPhoto, openPdf, pdfStore } from './files.mjs';
@@ -69,14 +70,16 @@ function grewBox() {
 
 // ---------- 外壳 ----------
 // kind：不填是白纸页，'open' 是直接浮在山谷上，'read' 是安静的学习页
-const langBtn = () => h('button.lang', { type: 'button', lang: lang === 'zh' ? 'en' : 'zh-CN', onclick: () => { setLang(lang === 'zh' ? 'en' : 'zh'); head = null; helper?.remove(); helper = null; route(); } }, lang === 'zh' ? 'English' : '中文版');
+const useLang = l => { setLang(l); head = null; helper?.remove(); helper = null; route(); };
+const menu = (logo, member) => logoMenu({ logo, member, demo, api, toast, onError, onLang: useLang });
+const langBtn = () => h('button.lang', { type: 'button', lang: lang === 'zh' ? 'en' : 'zh-CN', onclick: () => useLang(lang === 'zh' ? 'en' : 'zh') }, lang === 'zh' ? 'English' : '中文版');
 let helper = null, head = null, slideNav = null, leaveLanding = null;
 function shell(current, body, kind) {
   leaveLanding?.(); leaveLanding = null;
   if (!head) {
     const nav = h('nav.pill', { 'aria-label': '主导航' }, [['home', '课程'], ['wrong', '错题本'], ['forest', '树林'], ['me', '我']].map(([p, t]) => h('a', { href: '#' + p }, t)));
     const timer = h('button.timer', { onclick: toggleTimer }, h('canvas', { 'aria-hidden': 'true' }), h('span.num', {}, '计时'));
-    head = [demo ? h('div.demo', {}, '预览版：数据只存在你的浏览器里，没有接 AI，请用示例课体验。') : '', h('header.top', {}, h('a.brand', { href: '#home', 'aria-label': 'UniUU 首页' }, h('span.mark', {}, h('i'))), nav, h('div.side-tools', {}, langBtn(), timer))];
+    head = [demo ? h('div.demo', {}, '预览版：数据只存在你的浏览器里，没有接 AI，请用示例课体验。') : '', h('header.top', {}, menu(h('a.brand', { href: '#home', 'aria-label': 'UniUU 首页' }, h('span.mark', {}, h('i'))), true), nav, h('div.side-tools', {}, timer))];
     slideNav = glide(nav, 'a', a => a.hasAttribute('aria-current')); head.nav = nav;
   }
   if (!helper) { helper = createHelper({ api, onError, demo, where: () => { const m = location.hash.match(/^#lesson-(.+)$/); return m ? { lid: m[1], page: view.page } : {}; } }); document.body.append(helper); }
@@ -101,7 +104,7 @@ function gate() {
   field('谁能参观你的树林', { name: 'see', id: 'see' }, 'select'),
   h('button.main', {}, '进入 UniUU'), demo ? h('p.soft', {}, '这是预览版，数据只存在你的浏览器里。') : null);
   f.elements.see.append(h('option', { value: 'all' }, '所有人：只显示昵称和树的数量'), h('option', { value: 'me' }, '只有我自己'));
-  const l = landing(app, scene, f, langBtn()); leaveLanding = l.end; redraw = l.draw;
+  const l = landing(app, scene, f, langBtn(), menu(h('span.mark', { role: 'img', 'aria-label': 'UniUU' }, h('i')), false)); leaveLanding = l.end; redraw = l.draw;
 }
 
 // ---------- 课程 ----------

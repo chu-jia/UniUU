@@ -1,4 +1,4 @@
-// 语言。界面文字在代码里写中文，英文对照在 en.mjs。默认英文，右上角可以切换。
+// 语言。界面文字在代码里写中文，英文对照在 en.mjs。默认英文，logo 菜单里可以切换。
 import { EN } from './en.mjs';
 import { store } from './api.mjs';
 
