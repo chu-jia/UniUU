@@ -10,7 +10,7 @@ import { STAGES } from './core.mjs';
 import { notesView } from './review.mjs';
 import { SCHOOLS, terms, termOf, OTHER } from './lists.mjs';
 import { readSlides, readPhoto, openPdf, pdfStore } from './files.mjs';
-import { openInk, dropInk, forgetInk, pad, toolbar } from './board.mjs';
+import { syncInk, openInk, dropInk, forgetInk, pad, toolbar } from './board.mjs';
 
 // ---------- Small helpers ----------
 const app = document.getElementById('app');
@@ -104,9 +104,12 @@ function gate() {
   h('h2', { style: 'font-size:38px' }, 'Step into your valley'),
   field('Nickname (classmates see it, so skip your real name)', { name: 'nick', id: 'nick', required: true, maxLength: 16, autocomplete: 'off', placeholder: 'e.g. Night Owl' }),
   field('Who can visit your forest', { name: 'see', id: 'see' }, 'select'),
-  h('button.main', {}, 'Enter UniUU'), demo ? h('p.soft', {}, 'This is a preview. Your data stays in this browser.') : null);
+  h('button.main', {}, 'Enter UniUU'), demo ? h('p.soft', {}, 'This is a preview. Your data stays in this browser.') : h('button.quiet', { type: 'button', onclick: () => swap(true) }, 'I already have an account'));
+  const back = h('form', { hidden: true, onsubmit: busy('Entering', async e => { const v = values(e.target); session.set((await api('login', { name: v.name, password: v.password })).token); me = await api('me'); setClock(me.timer); scene?.forest(me); history.replaceState(null, '', '#home'); scrollTo(0, 0); route(); }) },
+    h('h2', { style: 'font-size:38px' }, 'Welcome back'), field('Login name', { name: 'name', id: 'lname', required: true, maxLength: 30, autocomplete: 'username' }), field('Password', { name: 'password', id: 'lpass', type: 'password', required: true, autocomplete: 'current-password' }), h('button.main', {}, 'Log in'), h('button.quiet', { type: 'button', onclick: () => swap(false) }, 'I am new here'));
+  const swap = on => { f.hidden = on; back.hidden = !on; (on ? back : f).querySelector('input').focus(); };
   f.elements.see.append(h('option', { value: 'all' }, 'Everyone: shows nickname and tree count only'), h('option', { value: 'me' }, 'Only me'));
-  const l = landing(app, scene, f, langBtn(), menu(h('span.mark', { role: 'img', 'aria-label': 'UniUU' }, h('i')), false)); leaveLanding = l.end; redraw = l.draw;
+  const l = landing(app, scene, h('div', {}, f, back), langBtn(), menu(h('span.mark', { role: 'img', 'aria-label': 'UniUU' }, h('i')), false)); leaveLanding = l.end; redraw = l.draw;
 }
 
 // ---------- Courses ----------
@@ -178,7 +181,7 @@ async function course(id, part = 'lessons') {
     try {
       status.textContent = exact('Reading the slides');
       const { pages, pdf } = await readSlides(file, (i, n) => { status.textContent = L('Reading page {0} of {1}', i, n); });
-      const l = await api('lesson.add', { cid: id, title: file.name.replace(/\.\w+$/, '').slice(0, 80), pages });
+      const l = await api('lesson.add', { cid: id, title: file.name.replace(/\.\w+$/, '').slice(0, 80), pages, src: pdf ? 'pdf' : null });
       if (pdf) await pdfStore.put(l.id, pdf);
       go('lesson-' + l.id);
     } catch (e) { onError(e); status.textContent = tr(e.message); } finally { pick.disabled = false; input.value = ''; }
@@ -218,7 +221,7 @@ async function lesson(id) {
   const slide = h('div.slide', { tabIndex: 0, 'aria-label': 'Slides' }), count = h('span.num.soft', {});
   let job = 0, sheet = null;
   // The writing layer lies on top of the slide and scrolls with it
-  const lay = content => { const n = view.page; sheet = pad({ list: () => ink.data.slides[n] || [], set: s => { ink.data.slides[n] = s; ink.save(); }, scroller: () => slide }); slide.replaceChildren(h('div.leaf', {}, content, sheet)); slide.scrollTop = 0; };
+  const lay = content => { const n = view.page; sheet = pad({ list: () => ink.data.slides[n] || [], set: s => { ink.data.slides[n] = s; ink.save('slides', n); }, scroller: () => slide }); slide.replaceChildren(h('div.leaf', {}, content, sheet)); slide.scrollTop = 0; };
   const showPage = async n => {
     view.page = Math.max(1, Math.min(l.pages.length, n)); count.textContent = `${view.page} / ${l.pages.length}`;
     const mine = ++job, textual = h('div.pre', {}, l.pages[view.page - 1].text || 'No text on this page');
@@ -240,7 +243,10 @@ async function lesson(id) {
   // UU steps aside while someone writes, so it never covers the paper or the buttons
   const clear = () => document.body.classList.toggle('inking', !!view.write || view.tab === 'notes' || (view.tab === 'deck' && narrow.matches));
   const writing = on => { view.write = on; clear(); slide.classList.toggle('writing', on); bar.hidden = !on; write.setAttribute('aria-pressed', String(on)); write.textContent = exact(on ? 'Done writing' : 'Write on slide'); };
-  const deck = h('div.deck', {}, h('div.desk', {}, write, bar), slide, h('div.pager', {}, h('button', { onclick: () => showPage(view.page - 1) }, 'Previous'), count, h('button', { onclick: () => showPage(view.page + 1) }, 'Next')),
+  // On another device the ink is there but the PDF is not: pick the same file once
+  const again = !file && l.src === 'pdf' ? h('input', { type: 'file', accept: '.pdf', hidden: true, onchange: busy(null, async () => { const f = again.files[0]; if (!f) return; const { pdf, pages } = await readSlides(f); if (!pdf || pages.length !== l.pages.length) { toast('This is a different file. Choose the PDF you uploaded for this lesson.'); return; } await pdfStore.put(id, pdf); route(); }) }) : null;
+  const missing = again ? h('div.missing', {}, h('p', {}, 'The original PDF is not on this device yet. Choose the same file once so your writing lines up.'), h('button', { type: 'button', onclick: () => again.click() }, 'Choose the PDF'), again) : null;
+  const deck = h('div.deck', {}, missing, h('div.desk', {}, write, bar), slide, h('div.pager', {}, h('button', { onclick: () => showPage(view.page - 1) }, 'Previous'), count, h('button', { onclick: () => showPage(view.page + 1) }, 'Next')),
     askYou(), h('button.askyou', { type: 'button', onclick: () => askClassmates() }, h('span.pals', {}, spirit(1), spirit(0)), h('span', {}, 'Stuck on this page? Ask classmates')));
   const askClassmates = (title = '') => postBox(l.cid, { lesson: l.title, page: view.page, title });
 
@@ -294,10 +300,10 @@ async function lesson(id) {
 
   // The board next to the slides: one page of notes per slide, handwritten or typed
   const board = () => {
-    const n = view.page, d = ink.data, sheet2 = pad({ list: () => d.notes[n] || [], set: s => { d.notes[n] = s; ink.save(); } }), paper = h('div.paper', { style: `--tall:${d.tall[n] || 1}` }, sheet2);
-    return [h('div.row.split', {}, h('h2', {}, L('Notes for page {0}', n)), h('button.quiet', { type: 'button', onclick: () => { d.tall[n] = Math.min(6, (d.tall[n] || 1) + .6); ink.save(); paper.style.setProperty('--tall', d.tall[n]); } }, 'More space')), toolbar(() => sheet2), paper,
-      h('label', {}, 'Typed notes', h('textarea', { rows: 4, maxLength: 20000, value: d.text[n] || '', placeholder: 'Type here if you prefer', oninput: e => { d.text[n] = e.target.value; ink.save(); } })),
-      h('p.soft', {}, 'Your writing is saved on this device only. Classmates cannot see it.'), narrow.matches ? askYou() : null];
+    const n = view.page, d = ink.data, sheet2 = pad({ list: () => d.notes[n] || [], set: s => { d.notes[n] = s; ink.save('notes', n); } }), paper = h('div.paper', { style: `--tall:${d.tall[n] || 1}` }, sheet2);
+    return [h('div.row.split', {}, h('h2', {}, L('Notes for page {0}', n)), h('button.quiet', { type: 'button', onclick: () => { d.tall[n] = Math.min(6, (d.tall[n] || 1) + .6); ink.save('tall', n); paper.style.setProperty('--tall', d.tall[n]); } }, 'More space')), toolbar(() => sheet2), paper,
+      h('label', {}, 'Typed notes', h('textarea', { rows: 4, maxLength: 20000, value: d.text[n] || '', placeholder: 'Type here if you prefer', oninput: e => { d.text[n] = e.target.value; ink.save('text', n); } })),
+      h('p.soft', {}, demo ? 'Your writing is saved on this device only. Classmates cannot see it.' : 'Your writing is saved in your account. Classmates cannot see it.'), narrow.matches ? askYou() : null];
   };
 
   const pane = h('div.pane', { role: 'tabpanel' }), tabs = h('div.tabs', { role: 'tablist' }), names = [['deck', 'Slides'], ['explain', 'Explain'], ['ask', 'Ask'], ['quiz', 'Quiz'], ['notes', 'Notes']];
@@ -393,6 +399,10 @@ async function forest(id) {
 }
 
 // ---------- Me ----------
+// A login name and password open the same account on another device
+const account = () => h('section.account', {}, h('h2', {}, 'Use it on other devices'), h('p', {}, me.login ? L('Your login name is {0}. Log in with it on any device to find your courses and notes.', me.login) : 'Set a login name and password, then log in on your tablet or another computer. Without them you cannot get back in after clearing browser data.'),
+  h('form', { style: 'max-width:520px', onsubmit: busy('Saving', async e => { const v = values(e.target); me = await api('me.login', v); toast('Saved.'); route(); }) }, field('Login name', { name: 'name', id: 'acname', value: me.login || '', required: true, minLength: 3, maxLength: 30, autocomplete: 'username' }), me.login ? field('Current password', { name: 'old', id: 'acold', type: 'password', required: true, autocomplete: 'current-password' }) : null, field(me.login ? 'New password' : 'Password (at least 8 characters)', { name: 'password', id: 'acpass', type: 'password', required: true, minLength: 8, maxLength: 200, autocomplete: 'new-password' }), h('div.row', {}, h('button.main', {}, me.login ? 'Change login' : 'Save login'), me.login ? h('button', { type: 'button', onclick: busy('Working', async () => { await api('me.logout'); await pdfStore.clear(); forgetInk(); session.clear(); me = null; location.hash = ''; route(); }) }, 'Log out and clear this device') : null)),
+  h('p.soft', {}, 'Write the password down: there is no email on file, so it cannot be reset. PDF files stay on the device where you uploaded them.'));
 async function mine() {
   me = await api('me');
   const s = h('select', { name: 'see', id: 'mesee' }, h('option', { value: 'all', selected: me.publicForest }, 'Everyone: shows nickname and tree count only'), h('option', { value: 'me', selected: !me.publicForest }, 'Only me'));
@@ -400,7 +410,7 @@ async function mine() {
     h('form', { style: 'max-width:520px', onsubmit: busy('Saving', async e => { const v = values(e.target); me = await api('me.update', { nick: v.nick, publicForest: v.see === 'all' }); toast('Saved.'); }) }, field('Nickname', { name: 'nick', id: 'menick', value: me.nick, required: true, maxLength: 16 }), h('label', {}, 'Who can visit my forest', s), h('div', {}, h('button.main', {}, 'Save'))),
     h('p', {}, L('{0} minutes studied in total (only time that grew into trees).', me.minutes)),
     me.blocks ? h('div.row', {}, h('span', {}, L('{0} {0|block|blocks} active', me.blocks)), h('button', { onclick: busy('Removing', async () => { me = await api('me.unblockAll'); route(); }) }, 'Unblock everyone')) : null,
-    h('p.soft', {}, 'Your account lives in this browser and has no password yet. If you clear browser data, you cannot get back to it.'),
+    demo ? h('p.soft', {}, 'Your account lives in this browser and has no password yet. If you clear browser data, you cannot get back to it.') : account(),
     h('div', {}, h('button', { onclick: () => confirmBox('Delete account?', 'Your courses, mistakes, forest and forum posts will all be deleted. This cannot be undone.', 'Delete everything', async () => { await api('me.delete'); await pdfStore.clear(); forgetInk(); session.clear(); me = null; location.hash = ''; route(); }) }, 'Delete account and all data'))]);
 }
 
@@ -417,7 +427,7 @@ async function route() {
 addEventListener('hashchange', () => { if (me) route(); });
 let rz, lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(() => { if (me) paintTimer(); redraw?.(); }, 180); });
 
-await connect();
+await connect(); if (!demo) syncInk(api);
 if (session.get()) try { me = await api('me'); } catch (e) { if (e.code === 'AUTH') session.clear(); else onError(e); }
 if (me) { scene?.forest(me); afterTimer(me.timer); }
 route();

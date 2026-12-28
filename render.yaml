@@ -4,7 +4,7 @@ services:
     name: uniuu
     runtime: node
     region: frankfurt
-    plan: free            # the free plan loses all data when it sleeps or restarts; for real use pick starter and enable the disk below
+    plan: free            # sleeps after 15 minutes without visitors; the data is safe in Supabase
     buildCommand: "true"  # nothing to install
     startCommand: npm start
     healthCheckPath: /api
@@ -15,9 +15,7 @@ services:
         value: "20"
       - key: GEMINI_API_KEY
         sync: false       # enter the key on the Render website only, never in code
-      # - key: DATA_DIR
-      #   value: /var/data
-    # disk:
-    #   name: uniuu-data
-    #   mountPath: /var/data
-    #   sizeGB: 1
+      - key: SUPABASE_URL
+        sync: false       # Project Settings > Data API, looks like https://xxxx.supabase.co
+      - key: SUPABASE_SECRET_KEY
+        sync: false       # Project Settings > API Keys > Secret keys. Website only, never in code

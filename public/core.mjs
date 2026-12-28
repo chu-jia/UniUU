@@ -32,10 +32,11 @@ const own = (map, id, uid, label) => {
   return x;
 };
 
-export function createCore({ state, save = () => {}, now = Date.now, ai = null, dailyLimit = 80 }) {
+export function createCore({ state, save = () => {}, now = Date.now, ai = null, auth = null, dailyLimit = 80 }) {
   const S = state;
 
   S.elf ||= {}; // chats with the UU assistant
+  S.ink ||= {}; // handwriting and notes: lesson → page → [time, value]
   S.ratings ||= {}; // one rating per person, can be changed
 
   // ---------- Internal helpers ----------
@@ -57,7 +58,7 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
     done: q.done ? { choice: q.done.choice, answer: q.answer, why: q.why } : null,
   }));
   const lessonView = l => ({
-    id: l.id, cid: l.cid, no: l.no, title: l.title, pages: l.pages, sample: !!l.sample,
+    id: l.id, cid: l.cid, no: l.no, title: l.title, pages: l.pages, src: l.src || null, sample: !!l.sample,
     points: l.points || null, chat: l.chat, story: l.story || null, quiz: quizView(l),
     faq: l.sample ? SAMPLE.faq.map(f => f.q) : [],
   });
@@ -183,11 +184,33 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
     },
   };
 
+  // ---------- Login name and password, to use an account on several devices ----------
+  const tries = new Map(); // wrong passwords per login name
+  const byLogin = name => Object.values(S.users).find(u => u.login?.name.toLowerCase() === name.toLowerCase());
+  const needAuth = () => { if (!auth) fail('INPUT', 'Accounts only work on the real site, not in the preview.'); };
+  const goodPassword = pw => { if (typeof pw !== 'string' || pw.length < 8) fail('INPUT', 'Use at least 8 characters for the password'); if (pw.length > 200) fail('INPUT', 'This password is too long'); return pw; };
+  open.login = async ({ name, password }) => {
+    needAuth(); const n = text(name, 30, 'Login name'), k = n.toLowerCase(), t = tries.get(k);
+    if (t?.n >= 6 && now() < t.until) fail('LIMIT', 'Too many wrong passwords. Wait 10 minutes and try again.');
+    if (tries.size > 5000) tries.clear();
+    tries.set(k, { n: (t && now() < t.until ? t.n : 0) + 1, until: now() + 600000 });
+    const u = byLogin(n), ok = await auth.verify(String(password || '').slice(0, 200), u?.login.hash || 'AAAAAAAAAAAAAAAAAAAAAA==.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
+    if (!u || !ok) fail('INPUT', 'Login name or password is wrong');
+    tries.delete(k); const token = rid() + rid(); S.tokens[token] = u.id; return { token };
+  };
+
   const act = {
+    async 'me.login'(uid, { name, password, old }) {
+      needAuth(); const u = S.users[uid], n = text(name, 30, 'Login name', { min: 3 }); goodPassword(password);
+      if (u.login && !(await auth.verify(String(old || ''), u.login.hash))) fail('INPUT', 'The current password is wrong');
+      const hash = await auth.hash(password), taken = byLogin(n); if (taken && taken.id !== uid) fail('INPUT', 'This login name is taken');
+      u.login = { name: n, hash }; return act.me(uid);
+    },
+    'me.logout'(uid, _, token) { delete S.tokens[token]; return {}; },
     me(uid) {
       const grew = settle(uid);
       const u = S.users[uid];
-      return { ...publicUser(u), minutes: u.minutes, publicForest: u.publicForest, blocks: u.blocks.length, timer: timerView(uid, grew), ai: !!ai };
+      return { ...publicUser(u), minutes: u.minutes, publicForest: u.publicForest, blocks: u.blocks.length, login: u.login?.name || null, timer: timerView(uid, grew), ai: !!ai };
     },
     'me.update'(uid, { nick, publicForest }) {
       const u = S.users[uid];
@@ -201,7 +224,7 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
       const posts = new Set(Object.values(S.posts).filter(p => p.uid === uid).map(p => p.id));
       gone(S.replies, r => r.uid === uid || posts.has(r.pid));
       gone(S.posts, p => p.uid === uid);
-      for (const m of [S.courses, S.lessons, S.wrong]) gone(m, x => x.uid === uid);
+      for (const m of [S.courses, S.lessons, S.wrong, S.ink]) gone(m, x => x.uid === uid);
       gone(S.tokens, id => id === uid);
       S.reports = S.reports.filter(r => r.by !== uid);
       for (const u of Object.values(S.users)) u.blocks = u.blocks.filter(b => b.uid !== uid);
@@ -238,12 +261,12 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
     'course.delete'(uid, { id }) {
       own(S.courses, id, uid, 'Course');
       for (const [k, w] of Object.entries(S.wrong)) if (w.cid === id) delete S.wrong[k];
-      for (const [k, l] of Object.entries(S.lessons)) if (l.cid === id) delete S.lessons[k];
+      for (const [k, l] of Object.entries(S.lessons)) if (l.cid === id) { delete S.lessons[k]; delete S.ink[k]; }
       delete S.courses[id];
       return {};
     },
 
-    'lesson.add'(uid, { cid, title, pages }) {
+    'lesson.add'(uid, { cid, title, pages, src }) {
       const c = own(S.courses, cid, uid, 'Course');
       if (!Array.isArray(pages) || !pages.length) fail('INPUT', 'These slides are empty');
       if (pages.length > 200) fail('INPUT', 'Up to 200 pages per file. Please split it.');
@@ -252,7 +275,7 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
       if (total < 40) fail('INPUT', 'No text found. Scanned slides are not supported yet. Use a PDF or PPTX with selectable text.');
       if (total > 400000) fail('INPUT', 'Too much text in one file. Please split it.');
       const no = (lessonsOf(cid).at(-1)?.no || 0) + 1;
-      const l = { id: rid(), uid, cid: c.id, no, title: text(title, 80, 'Title'), pages: clean, points: null, chat: [], quiz: null, story: null };
+      const l = { id: rid(), uid, cid: c.id, no, title: text(title, 80, 'Title'), src: src === 'pdf' ? 'pdf' : null, pages: clean, points: null, chat: [], quiz: null, story: null };
       S.lessons[l.id] = l;
       return lessonView(l);
     },
@@ -260,7 +283,7 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
     'lesson.delete'(uid, { id }) {
       own(S.lessons, id, uid, 'Lesson');
       for (const [k, w] of Object.entries(S.wrong)) if (w.lid === id) delete S.wrong[k];
-      delete S.lessons[id];
+      delete S.lessons[id]; delete S.ink[id];
       return {};
     },
     async 'lesson.explain'(uid, { id }) {
@@ -321,6 +344,19 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
 
     'rate.get'(uid) { const all = Object.values(S.ratings); return { mine: S.ratings[uid] || 0, count: all.length, average: all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length * 10) / 10 : 0 }; },
     'rate.set'(uid, { stars }) { if (!Number.isInteger(stars) || stars < 1 || stars > 5) fail('INPUT', 'Choose 1 to 5 stars'); S.ratings[uid] = stars; return act['rate.get'](uid); },
+
+    'ink.get'(uid, { lid }) { own(S.lessons, lid, uid, 'Lesson'); return S.ink[lid]?.p || {}; },
+    // Pages are merged one by one; the newer version of a page wins
+    'ink.set'(uid, { lid, pages }) {
+      const l = own(S.lessons, lid, uid, 'Lesson'), p = { ...S.ink[lid]?.p };
+      for (const [k, v] of Object.entries(pages || {})) {
+        const m = k.match(/^(slides|notes|text|tall):(\d{1,3})$/), at = Math.min(Number(v?.[0]), now() + 60000); if (!m || !(at > 0) || +m[2] < 1 || +m[2] > l.pages.length) fail('INPUT', 'These notes cannot be saved');
+        const x = v[1], ok = m[1] === 'text' ? typeof x === 'string' : m[1] === 'tall' ? x >= 1 && x <= 6 : Array.isArray(x) && x.every(s => s && Array.isArray(s.p) && s.p.every(Number.isFinite) && /^(pen|mark)$/.test(s.t) && /^#[0-9a-f]{6}$/i.test(s.c)); if (!ok) fail('INPUT', 'These notes cannot be saved');
+        if (!(p[k]?.[0] > at)) p[k] = [at, m[1] === 'slides' || m[1] === 'notes' ? x.map(s => ({ t: s.t, c: s.c, p: s.p })) : x];
+      }
+      if (JSON.stringify(p).length > 4e6) fail('INPUT', 'This lesson has too much writing to sync. It stays on this device.');
+      S.ink[lid] = { uid, p }; return {};
+    },
 
     'elf.get'(uid) { return elfView(uid); },
     'elf.clear'(uid) { delete S.elf[uid]; return elfView(uid); },
@@ -430,11 +466,11 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
   if (!S.users['demo-a']) seedSample(S, now);
 
   return async function call(token, action, payload = {}) {
-    if (Object.hasOwn(open, action)) { const r = open[action](payload || {}); await save(); return r; }
+    if (Object.hasOwn(open, action)) { const r = await open[action](payload || {}); await save(); return r; }
     if (!Object.hasOwn(act, action)) fail('NOT_FOUND', 'Unknown action');
     const uid = token && Object.hasOwn(S.tokens, token) ? S.tokens[token] : null;
     if (!uid) fail('AUTH', 'Please choose a nickname first');
-    const r = await act[action](uid, payload || {});
+    const r = await act[action](uid, payload || {}, token);
     await save();
     return structuredClone(r);
   };

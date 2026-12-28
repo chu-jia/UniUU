@@ -2,6 +2,7 @@
 import { h } from './fx.mjs';
 import { L, exact } from './i18n.mjs';
 import { openPdf, pdfStore } from './files.mjs';
+import { demo } from './api.mjs';
 import { openInk, paint } from './board.mjs';
 
 const mm = (w, hh) => { const c = h('canvas'); c.width = Math.round(w); c.height = Math.round(hh); return [c, c.getContext('2d')]; };
@@ -32,7 +33,7 @@ async function load(course, api) {
 }
 
 export async function notesView({ course, api, open, busy, toast }) {
-  const packs = await load(course, api), mine = p => p.l.pages.map((_, i) => i + 1).filter(n => wrote(p.ink, n)), total = packs.reduce((s, p) => s + mine(p).length, 0); let all = false;
+  const packs = await load(course, api), mine = p => p.l.pages.map((_, i) => i + 1).filter(n => wrote(p.ink, n)), total = packs.reduce((s, p) => s + mine(p).length, 0); let all = false; const gone = (await Promise.all(packs.map(async p => p.l.src === 'pdf' && !(await pdfStore.get(p.l.id))))).some(Boolean);
   const list = h('div.shelf'), eye = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { eye.unobserve(e.target); e.target.fill(); } }), { rootMargin: '500px' });
   const card = (p, n) => {
     const art = h('div.art'), el = h('button.leafcard', { type: 'button', 'aria-label': L('Open slide {0}', n), onclick: () => open(p.l.id, n) }, h('span.soft', {}, L('Page {0}', n)), art, p.ink.text[n]?.trim() ? h('p.pre', {}, p.ink.text[n].trim()) : null);
@@ -42,7 +43,7 @@ export async function notesView({ course, api, open, busy, toast }) {
   const pick = h('div.seg.two-way', { role: 'group', 'aria-label': 'Which pages' }, [['Pages I wrote on', false], ['All slides', true]].map(([t, v]) => h('button', { type: 'button', 'aria-pressed': String(all === v), onclick: e => { all = v; pick.childNodes.forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); draw(); } }, t)));
   const save = h('button.main', { type: 'button', onclick: busy(null, async e => { const b = save, old = b.textContent; try { const n = await savePdf(course, packs, all ? null : wrote, (i, m) => { b.textContent = L('Page {0} of {1}', i, m); }); toast(n ? 'Your PDF is downloading.' : 'There are no pages to save yet.'); } finally { b.textContent = old; } }) }, 'Download as PDF');
   draw();
-  return [h('p', {}, L('{0} {0|page|pages} with your writing, from {1} {1|lesson|lessons}.', total, course.lessons.length)), h('div.row', {}, pick, save), list, h('p.soft', {}, 'Slides, writing and notes are saved on this device automatically. Download the PDF at the end of term to keep a copy anywhere.')];
+  return [h('p', {}, L('{0} {0|page|pages} with your writing, from {1} {1|lesson|lessons}.', total, course.lessons.length)), gone ? h('p.soft', {}, 'Some PDFs are not on this device. Open those lessons and choose the file once to see the original slides here.') : null, h('div.row', {}, pick, save), list, h('p.soft', {}, demo ? 'Slides, writing and notes are saved on this device automatically. Download the PDF at the end of term to keep a copy anywhere.' : 'Your writing and notes are saved in your account, the PDF files on this device. Download the PDF at the end of term to keep a copy anywhere.')];
 }
 
 // ---------- PDF: each page is drawn on a canvas and stored as a picture ----------

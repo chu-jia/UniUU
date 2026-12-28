@@ -1,5 +1,5 @@
 // Handwriting: draw on slides, or on the notes board next to them. Works with a stylus, a finger or a mouse.
-// Everything is kept on this device, one record per lesson.
+// Everything is kept on this device and, on the real site, also in the account.
 import { h } from './fx.mjs';
 import { pdfStore } from './files.mjs';
 
@@ -10,11 +10,18 @@ const cache = new Map();
 let kept = false; // ask the browser once not to clear this data when space runs low
 
 // Ink of one lesson: { slides: { page: strokes }, notes: { page: strokes }, text: { page: string }, tall: { page: number } }
+// Pages changed on another device arrive when a lesson opens; pages changed here are sent shortly after writing.
+let remote = null;
+export const syncInk = api => { remote = api; };
+const part = (d, key) => { const [k, n] = key.split(':'); return [d[k], n]; };
 export async function openInk(id) {
-  if (!cache.has(id)) { const d = await pdfStore.get('ink:' + id); cache.set(id, { slides: {}, notes: {}, text: {}, tall: {}, ...d }); }
-  const data = cache.get(id); let timer = 0;
-  const flush = () => { if (timer) { clearTimeout(timer); timer = 0; pdfStore.put('ink:' + id, structuredClone(data)); } };
-  return { data, flush, save() { if (!kept) { kept = true; navigator.storage?.persist?.().catch(() => {}); } clearTimeout(timer); timer = setTimeout(flush, 500); } };
+  if (!cache.has(id)) { const d = await pdfStore.get('ink:' + id); cache.set(id, { slides: {}, notes: {}, text: {}, tall: {}, at: {}, ...d }); }
+  const data = cache.get(id), due = new Set(); let timer = 0, later = 0;
+  const keep = () => pdfStore.put('ink:' + id, structuredClone(data));
+  const send = async () => { clearTimeout(later); later = 0; if (!remote || !due.size) return; const keys = [...due], pages = {}; due.clear(); for (const k of keys) { const [m, n] = part(data, k); pages[k] = [data.at[k], m[n]]; } try { await remote('ink.set', { lid: id, pages }); } catch (e) { keys.forEach(k => due.add(k)); console.warn('Notes are not synced yet', e); if (!e.code) later = setTimeout(send, 15000); } };
+  if (remote) try { const far = await remote('ink.get', { lid: id }); let news = false; for (const [k, [at, v]] of Object.entries(far)) if (!(data.at[k] >= at)) { const [m, n] = part(data, k); m[n] = v; data.at[k] = at; news = true; } for (const k of Object.keys(data.at)) if (!(far[k]?.[0] >= data.at[k])) due.add(k); if (news) keep(); send(); } catch (e) { console.warn('Using the notes on this device', e); }
+  const flush = () => { if (timer) { clearTimeout(timer); timer = 0; keep(); } send(); };
+  return { data, flush, save(kind, n) { const k = `${kind}:${n}`; data.at[k] = Date.now(); due.add(k); if (!kept) { kept = true; navigator.storage?.persist?.().catch(() => {}); } clearTimeout(timer); timer = setTimeout(() => { timer = 0; keep(); }, 500); clearTimeout(later); later = setTimeout(send, 1800); } };
 }
 export const dropInk = id => { cache.delete(id); return pdfStore.del('ink:' + id); };
 export const forgetInk = () => cache.clear();

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCore, emptyState, TREE_MS } from '../public/core.mjs';
 import { createAI } from '../server/ai.mjs';
+import { auth } from '../server/auth.mjs';
+import { supabaseStore } from '../server/store.mjs';
 
 const pages = [{ text: 'Page one defines marginal cost and shows how to calculate it as output changes.' }, { text: 'Page two covers marginal revenue and where profit is highest.' }];
 const cd = { name: 'Economics', school: 'UZH', code: 'EC 1', term: 'Spring 2027' };
@@ -162,7 +164,7 @@ test('locales: same placeholders on both sides, and every language covers the sa
   const de = (await import('../public/locales/de.mjs')).WORDS, zh = (await import('../public/locales/zh.mjs')).WORDS;
   const marks = s => [...new Set(s.match(/\{\d/g) || [])].sort().join();
   for (const w of [de, zh]) for (const [k, v] of Object.entries(w)) assert.equal(marks(v), marks(k), k);
-  const same = new Set(['UniUU', 'UU', 'Timer', 'Baby', 'Quiz', 'Nickname', 'Semester', 'Start', 'Details (optional)', 'Underfitting', 'Overfitting', 'Semesters', 'USI Università della Svizzera italiana']);
+  const same = new Set(['UniUU', 'UU', 'Timer', 'Baby', 'Quiz', 'Nickname', 'Semester', 'Start', 'Details (optional)', 'Underfitting', 'Overfitting', 'Semesters', 'Password', 'USI Università della Svizzera italiana']);
   assert.deepEqual(Object.keys(zh).filter(k => !(k in de) && !same.has(k) && !zh[k].startsWith(k) && !/^[\s{}\d,:]+$/.test(k)), []);
 });
 
@@ -177,4 +179,35 @@ test('semesters: different spellings end up in the same column, in order', async
   const { termOf } = await import('../public/lists.mjs'); const n = s => termOf(s).name;
   assert.equal(n('2026fall'), 'Autumn 2026'); assert.equal(n('HS26'), 'Autumn 2026'); assert.equal(n('Fr\u00fchling 2026'), 'Spring 2026'); assert.equal(n('Block A'), 'Block A');
   assert.ok(termOf('Autumn 2025').order < termOf('Spring 2026').order && termOf('Spring 2026').order < termOf('Autumn 2026').order);
+});
+
+test('login: same account on a second device, wrong passwords are refused and slowed down', async () => {
+  const state = emptyState(); let t = 1e12; const call = createCore({ state, auth, now: () => t }); const a = await join(call, 'A'), b = await join(call, 'B');
+  await call(a, 'me.login', { name: 'Owl66', password: 'correct horse' }); assert.ok(!JSON.stringify(state).includes('correct horse'));
+  await assert.rejects(call(b, 'me.login', { name: 'owl66', password: 'another one' }), code('INPUT')); await assert.rejects(call(a, 'me.login', { name: 'Owl66', password: 'new password', old: 'nope' }), code('INPUT'));
+  const { token } = await call(null, 'login', { name: 'OWL66', password: 'correct horse' }); assert.equal((await call(token, 'me')).nick, 'A');
+  for (let i = 0; i < 6; i++) await assert.rejects(call(null, 'login', { name: 'owl66', password: 'x' }), code('INPUT'));
+  await assert.rejects(call(null, 'login', { name: 'owl66', password: 'correct horse' }), code('LIMIT')); t += 700000; assert.ok((await call(null, 'login', { name: 'owl66', password: 'correct horse' })).token);
+  await call(token, 'me.logout'); await assert.rejects(call(token, 'me'), code('AUTH')); assert.equal((await call(a, 'forest.list')).some(u => 'login' in u), false);
+});
+
+test('notes: newest page wins, other people have no access, bad data is refused', async () => {
+  const { call, state } = setup(); const a = await join(call, 'A'), b = await join(call, 'B'), lid = (await call(a, 'course.sample')).lessons[0].id, s = [{ t: 'pen', c: '#24408e', p: [.1, .2, .5] }];
+  await call(a, 'ink.set', { lid, pages: { 'slides:1': [200, s], 'text:2': [200, 'hello'] } }); await call(a, 'ink.set', { lid, pages: { 'text:2': [100, 'old'], 'text:3': [100, 'new page'] } });
+  const got = await call(a, 'ink.get', { lid }); assert.equal(got['text:2'][1], 'hello'); assert.equal(got['text:3'][1], 'new page'); assert.deepEqual(got['slides:1'][1], s);
+  await assert.rejects(call(b, 'ink.get', { lid }), code('NOT_FOUND')); await assert.rejects(call(a, 'ink.set', { lid, pages: { 'slides:1': [300, [{ t: 'pen', c: 'url(x)', p: [1] }]] } }), code('INPUT')); await assert.rejects(call(a, 'ink.set', { lid, pages: { '__proto__:1': [1, 'x'] } }), code('INPUT'));
+  await call(a, 'me.delete'); assert.equal(Object.keys(state.ink).length, 0);
+});
+
+test('Supabase: only changed rows are sent, deletions too, and everything comes back', async () => {
+  const db = new Map(); let log = [];
+  const fetchFn = async (u, o = {}) => { const q = new URL(u); assert.equal(o.headers.apikey, 'k'); log.push(o.method || 'GET');
+    if (!o.method) { const from = +q.searchParams.get('offset'); return new Response(JSON.stringify([...db.values()].slice(from, from + 5))); }
+    if (o.method === 'POST') { const rows = JSON.parse(o.body); log.push(rows.length); for (const r of rows) db.set(r.kind + r.id, r); return new Response(null, { status: 201 }); }
+    const kind = q.searchParams.get('kind').slice(3); for (const m of q.searchParams.get('id').matchAll(/"([^"]+)"/g)) db.delete(kind + m[1]); return new Response(null, { status: 204 }); };
+  const open = () => supabaseStore({ url: 'https://x.supabase.co/', key: 'k', empty: emptyState, fetchFn, pause: 1 });
+  const one = await open(), call = createCore({ state: one.state, save: one.save }); const a = await join(call, 'A'); await call(a, 'course.sample'); await call(a, 'me'); log = []; await call(a, 'me.update', { nick: 'Zoe' }); assert.deepEqual(log, ['POST', 1]); log = []; await call(a, 'courses'); assert.deepEqual(log, []);
+  const two = await open(), again = createCore({ state: two.state, save: two.save }); assert.equal((await again(a, 'me')).nick, 'Zoe'); assert.equal((await again(a, 'courses')).length, 1);
+  await again(a, 'me.delete'); const three = await open(); assert.ok(!JSON.stringify(three.state).includes('Zoe')); assert.equal(Object.keys(three.state.tokens).length, 0);
+  await assert.rejects(supabaseStore({ url: 'https://x', key: 'k', empty: emptyState, pause: 1, fetchFn: async () => new Response('no table', { status: 404 }) }), /404/);
 });

@@ -27,20 +27,28 @@ To use Mistral instead, fill in option 2 in `.env`.
 - **Never upload `.env` to GitHub.** It is already listed in `.gitignore`.
 - Google's terms require its paid service once your app is available to users in Switzerland, the EEA or the UK. The free tier is fine for your own development.
 
-## Put it online (Render)
+## Put it online (Supabase and Render)
 
-1. Sign in to [Render](https://render.com) with GitHub, choose New → Blueprint and pick the `UniUU` repository. Settings are read from `render.yaml`.
-2. Render asks for `GEMINI_API_KEY`. Paste the key there, or leave it empty to run the sample course and built-in answers only.
-3. After a few minutes you get an `https://….onrender.com` address. Every push to GitHub updates the site.
+Supabase stores the data, Render runs the website. Both have a free plan.
 
-The free plan sleeps after 15 minutes without visitors, and **accounts, courses, posts and ratings are lost when it sleeps or restarts**. Use it for demos. To keep data, change `plan` to `starter` in `render.yaml` and enable the `DATA_DIR` and `disk` sections.
+1. In [Supabase](https://supabase.com), create a free project, preferably in Zurich. Open the SQL editor and run `supabase/schema.sql` once.
+2. Sign in to [Render](https://render.com) with GitHub, choose New → Blueprint and pick the `UniUU` repository. Settings are read from `render.yaml`.
+3. Render asks for three values. Enter them there only, never in code:
+   - `SUPABASE_URL`: the project address, like `https://xxxx.supabase.co`.
+   - `SUPABASE_SECRET_KEY`: a secret key (`sb_secret_...`) from Project Settings → API Keys.
+   - `GEMINI_API_KEY`: optional. Without it, only the sample course and built-in answers work.
+4. After a few minutes you get an `https://….onrender.com` address. Every push to GitHub updates the site.
+
+Render's free plan sleeps after 15 minutes without visitors, and the next visit takes about a minute. The data is safe in Supabase. Supabase pauses a free project after about a week without use; resume it in its dashboard.
+
+Without the two Supabase values the server keeps everything in `data/db.json`, which is meant for your own computer.
 
 ## What works today
 
 | Area | Features |
 |---|---|
 | Understand | Explanations and answers cite slide pages; photo questions give a hint before the solution; any point can become a story with a list of key points |
-| Write | Draw on the slides or on a notes board beside them with a stylus, finger or mouse: pen, highlighter, eraser, undo, one page of notes per slide. Saved on this device only |
+| Write | Draw on the slides or on a notes board beside them with a stylus, finger or mouse: pen, highlighter, eraser, undo, one page of notes per slide. Synced to the account on the real site |
 | Review | Every course has a "My notes" part: all slides you wrote on next to your notes, or all slides, and one PDF download to keep |
 | Semesters | All courses in columns by semester. "Autumn 2026", "2026fall" and "HS26" count as the same one |
 | Check | 5 quiz questions per lesson; each course keeps its own mistakes, sorted by topic, removed once answered correctly; faulty questions can be reported |
@@ -86,15 +94,18 @@ Not built yet: comics, online course recommendations, mock exams, flashcards, re
 | `public/img/` | Sprites, UU and the logo (one coloured layer, one lettering layer) |
 | `server/ai.mjs` | All AI prompts and calls; change the model here only |
 | `server/index.mjs` | The server |
+| `server/store.mjs` | Saves to Supabase or to a local file |
+| `server/auth.mjs` | Password hashing |
+| `supabase/schema.sql` | The database table |
 
 `npm test` runs the tests. `npm run reports` lists reported content.
 
 ## Before real users
 
-- **Login:** people only enter a nickname and the account lives in the browser, so it cannot be recovered on another device.
-- **Database:** data sits in `data/db.json`, which suits a trial with a few dozen people. More users need a real database.
+- **Login:** people can set a login name and password under "Me" to use several devices. There is no email on file, so a forgotten password cannot be reset.
+- **Database:** the server keeps all data in memory and writes changes to Supabase. This suits a trial with a few dozen people and exactly one server.
 - **Privacy:** PDF files stay on the uploader's device, but the slide text is stored on the server and sent to the AI service you choose. You need a privacy notice.
-- **Slides and handwriting:** PDF files, ink and typed notes are stored in the browser of one device. Clearing browser data deletes them, so download the PDF of a course to keep a copy. Syncing between devices needs a login first.
+- **Slides and handwriting:** ink and notes are synced to the account. PDF files stay in the browser where they were uploaded; on another device, choose the same file once.
 - **HTTPS:** required on the public web.
 - **Scanned PDFs:** slides without a text layer cannot be read yet.
 

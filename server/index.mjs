@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCore, emptyState, AppError } from '../public/core.mjs';
 import { createAI } from './ai.mjs';
+import { auth } from './auth.mjs';
+import { fileStore, supabaseStore } from './store.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const envFile = path.join(root, '.env');
@@ -12,25 +14,16 @@ if (fs.existsSync(envFile)) for (const line of fs.readFileSync(envFile, 'utf8').
   if (m && m[2] && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(["'])(.*)\1$/, '$2');
 }
 
-const dataDir = process.env.DATA_DIR || path.join(root, 'data');
-const dbFile = path.join(dataDir, 'db.json');
-fs.mkdirSync(dataDir, { recursive: true });
-const state = fs.existsSync(dbFile) ? JSON.parse(fs.readFileSync(dbFile, 'utf8')) : emptyState();
-
-// Write to a temporary file, then rename: a power cut halfway cannot damage the data.
-let writing = Promise.resolve(), dirty = false;
-const save = () => {
-  if (dirty) return writing;
-  dirty = true;
-  return writing = writing.catch(() => {}).then(async () => {
-    dirty = false;
-    await fs.promises.writeFile(dbFile + '.tmp', JSON.stringify(state));
-    await fs.promises.rename(dbFile + '.tmp', dbFile);
-  });
-};
+const { SUPABASE_URL, SUPABASE_SECRET_KEY } = process.env;
+let store;
+if (SUPABASE_URL && SUPABASE_SECRET_KEY) {
+  // Stop instead of starting empty: running on without the database would lose what people write
+  try { store = await supabaseStore({ url: SUPABASE_URL, key: SUPABASE_SECRET_KEY, empty: emptyState }); } catch (e) { console.error(`${e.message}\nCheck SUPABASE_URL and SUPABASE_SECRET_KEY, and that supabase/schema.sql has been run.`); process.exit(1); }
+} else store = fileStore(process.env.DATA_DIR || path.join(root, 'data'), emptyState);
+const { state, save } = store;
 
 const ai = createAI(process.env);
-const call = createCore({ state, save, ai, dailyLimit: Number(process.env.AI_DAILY_LIMIT) || 80 });
+const call = createCore({ state, save, ai, auth, dailyLimit: Number(process.env.AI_DAILY_LIMIT) || 80 });
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json' };
 const pub = path.join(root, 'public');
@@ -71,5 +64,6 @@ http.createServer(async (req, res) => {
     json(500, { error: { code: 'SERVER', message: 'The server had a problem. Please try again.' } });
   }
 }).listen(Number(process.env.PORT) || 3000, process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1'), function () {
-  console.log(`UniUU is running: http://localhost:${this.address().port}  AI: ${ai ? 'connected' : 'not connected (sample course only)'}`);
+  console.log(`UniUU is running: http://localhost:${this.address().port}  AI: ${ai ? 'connected' : 'not connected (sample course only)'}  Data: ${store.name}`);
 });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => save().catch(e => console.error(e.message)).finally(() => process.exit()));
