@@ -6,21 +6,10 @@ import { treeIcon } from './paint.mjs';
 import { spirit, youyou } from './elf.mjs';
 import { STAGES } from './core.mjs';
 
-const lerp = (a, b, t) => a + (b - a) * t;
-
 export function landing(app, scene, form, langBtn, menu) {
   const letters = [[0, 200], [213, 155], [381, 56], [450, 191], [655, 194]].map(([x, w], i) => h('span', { style: `--i:${i};--x:${x};--w:${w}` }, h('b')));
   const word = h('h1.word', { 'aria-label': 'UniUU' }, letters);
   letters.forEach(l => l.addEventListener('click', e => { burst(e.clientX, e.clientY, 18); l.animate([{ transform: 'none' }, { transform: 'translateY(-34%) rotate(-10deg)' }, { transform: 'translateY(4%) rotate(3deg)' }, { transform: 'none' }], { duration: 760, easing: 'cubic-bezier(.3,1.5,.5,1)' }); }));
-
-  // Three small panels around the first screen, all interactive
-  const mini = h('canvas', { 'aria-hidden': 'true' });
-  const pick = h('div.pick', {}, ['Underfitting', 'Overfitting', 'Just right'].map((t, i) => h('button', { type: 'button', onclick: e => { pick.querySelectorAll('button').forEach(b => b.classList.remove('yes', 'no')); e.currentTarget.classList.add(i === 1 ? 'yes' : 'no'); if (i === 1) burstAt(e.currentTarget); } }, t)));
-  const floats = [
-    h('div.float.f1', { 'data-d': 26 }, h('div.glass', { 'data-tilt': true }, h('p.tag', {}, 'Slide 1'), h('h3', {}, 'What is overfitting?'), h('p', {}, 'Training error 2%, test error 21%'))),
-    h('div.float.f2', { 'data-d': -34 }, h('div.glass', { 'data-tilt': true }, h('p', {}, 'Which one is this?'), pick)),
-    h('div.float.f3', { 'data-d': 44 }, h('div.glass', { 'data-tilt': true }, mini, h('p.big', {}, '17:32'), h('p', {}, 'This tree is almost grown'))),
-  ];
 
   // Drag to compare: the slide on the left, the explanation on the right
   const cmp = h('div.compare', { 'data-tilt': true }, h('span.eg', {}, 'Example'),
@@ -59,7 +48,7 @@ export function landing(app, scene, form, langBtn, menu) {
   const say = (t, p) => h('div.say', {}, h('h2', {}, exact(t).split(/(?<=[\uff0c\uff1f])/).map(x => h('span.nb', {}, x))), h('p', {}, p));
   const enter = () => document.getElementById('begin').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
   const stops = [
-    h('section.stop.hero', { id: 'top' }, h('div.logo', {}, menu), langBtn, floats, h('div.mid', {}, word, h('p.lead', {}, 'With you from the first lecture to the final exam.'), h('button.light', { type: 'button', onclick: enter }, 'Start walking'), h('p.hint', {}, 'Scroll down, or tap the grass'), h('div.float.mascot', {}, youyou()))),
+    h('section.stop.hero', { id: 'top' }, h('div.logo', {}, menu), langBtn, h('div.mid', {}, word, h('p.lead', {}, 'With you from the first lecture to the final exam.'), h('button.light', { type: 'button', onclick: enter }, 'Start walking'), h('p.hint', {}, 'Scroll down, or tap the grass'), h('div.float.mascot', {}, youyou()))),
     stop('explain', '', say('Slides that start making sense', 'Upload a PDF or PPTX. Every idea comes back in plain words, with the page it came from.'), cmp),
     stop('story', '.flip', say('Still lost? Hear it another way', 'Pick a world you know and the same idea becomes a story there, with a card of key points at the end.'), h('div', {}, face, worlds)),
     stop('grow', '', say('Every course raises a sprite', 'The more you learn, the bigger it grows. They play hide and seek in the grass and line up when you call.'), h('div.evo', {}, stage, h('div.glass', {}, about, steps))),
@@ -76,16 +65,14 @@ export function landing(app, scene, form, langBtn, menu) {
   app.replaceChildren(walk, nav, buddy);
   const home = glide(nav, 'a', a => a.classList.contains('on'));
 
-  // Scrolling moves the camera; the mouse nudges letters and panels
-  const mouse = { x: 0, y: 0 }, ease = { x: 0, y: 0 }; let raf = 0, here = '', quiet = 0;
+  // Scrolling moves the camera; the mouse nudges the letters
+  let here = '', quiet = 0;
   const scrolls = () => { const max = document.documentElement.scrollHeight - innerHeight; scene?.walk(max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0); const s = stops.findLast(x => x.getBoundingClientRect().top < innerHeight * .55); if (s && s.id !== here) { here = s.id; buddy.classList.toggle('on', !!tips[here]); line.textContent = exact(tips[here] || ''); line.classList.remove('hush'); clearTimeout(quiet); quiet = setTimeout(() => line.classList.add('hush'), 3600); nav.querySelectorAll('a').forEach((a, i) => a.classList.toggle('on', names[i][0] === here)); home(); } };
-  const move = e => { mouse.x = e.clientX / innerWidth - .5; mouse.y = e.clientY / innerHeight - .5; if (e.pointerType === 'touch') return; letters.forEach(l => { const b = l.getBoundingClientRect(), dx = e.clientX - b.left - b.width / 2, dy = e.clientY - b.top - b.height / 2, k = Math.max(0, 1 - Math.hypot(dx, dy) / 300); l.firstChild.style.transform = k ? `translateY(${-k * 46}px) rotate(${dx * -.045 * k}deg) scale(${1 + k * .1})` : ''; }); };
-  const drift = () => { raf = requestAnimationFrame(drift); ease.x = lerp(ease.x, mouse.x, .06); ease.y = lerp(ease.y, mouse.y, .06); if (scrollY < innerHeight * 1.2) floats.forEach(f => { f.style.transform = `translate(${ease.x * f.dataset.d * 2}px, ${ease.y * f.dataset.d * 1.6 - scrollY * (Math.abs(f.dataset.d) / 90)}px)`; }); };
+  const move = e => { if (e.pointerType === 'touch') return; letters.forEach(l => { const b = l.getBoundingClientRect(), dx = e.clientX - b.left - b.width / 2, dy = e.clientY - b.top - b.height / 2, k = Math.max(0, 1 - Math.hypot(dx, dy) / 300); l.firstChild.style.transform = k ? `translateY(${-k * 46}px) rotate(${dx * -.045 * k}deg) scale(${1 + k * .1})` : ''; }); };
   const tap = e => { if (!e.target.closest('button, a, input, select, .glass, .compare, .story, .talk, .sheet, .word span, .logo-menu')) scene?.bloom(e.clientX, e.clientY); };
   addEventListener('scroll', scrolls, { passive: true }); addEventListener('pointermove', move, { passive: true }); walk.addEventListener('click', tap);
-  if (!calm.matches) raf = requestAnimationFrame(drift);
   const seen = new IntersectionObserver(es => es.forEach(x => { if (!x.isIntersecting || x.target.classList.contains('seen')) return; x.target.classList.add('seen'); if (x.target.id === 'explain') sweep(); }), { threshold: .28 }); stops.forEach(s => seen.observe(s));
-  const draw = () => { treeIcon(mini, 1604, .72, true); treeIcon(big, seed, grow, true); };
+  const draw = () => { treeIcon(big, seed, grow, true); };
   draw(); scrollTo(0, 0); scrolls();
-  return { draw, end() { removeEventListener('scroll', scrolls); removeEventListener('pointermove', move); cancelAnimationFrame(raf); clearTimeout(quiet); seen.disconnect(); } };
+  return { draw, end() { removeEventListener('scroll', scrolls); removeEventListener('pointermove', move); clearTimeout(quiet); seen.disconnect(); } };
 }
