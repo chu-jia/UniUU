@@ -1,6 +1,6 @@
 // UniUU 的山谷：草、花、树、天空。整个网站只有这一个场景，页面切换时镜头在里面移动。
 import * as T from './vendor/three.module.min.js';
-import { FLOWERS, paintTree, paintElf, rng, hash, kindOf } from './paint.mjs';
+import { FLOWERS, paintTree, rng, hash, kindOf } from './paint.mjs';
 
 T.ColorManagement.enabled = false;
 
@@ -113,7 +113,7 @@ export function createScene(canvas, { calm = false } = {}) {
   { const r = rng(21); let i = 0;
     while (i < fixed) {
       const z = 14 - r() * 250, near = r() < .5, s = r() < .5 ? -1 : 1, d = near ? 1.1 + r() * r() * 3.2 : 3 + r() * 17, x = pathX(z) + s * d;
-      if (z < HOME_Z - .5 && z > HOME_Z - 10.5 && d < 8 && r() < .8) continue; // 给小精灵留出站的地方
+      if (z < HOME_Z - .5 && z > HOME_Z - 10.5 && d < 8 && r() < .74) continue; // 给小精灵留出站的地方
       const patch = Math.sin(x * .5) * Math.cos(z * .4); if (!near && patch < -.1) continue;
       const kind = r() < .16 ? 6 : near ? [0, 2, 4, 1, 5, 0][r() * 6 | 0] : [3, 1, 0, 5, 2, 4, 3][Math.floor((patch + 1) * 2.6 + r() * 1.7) % 7];
       flowers.set(i++, x, height(x, z) - .06, z, (kind === 3 ? .62 : .4) * (.65 + r() * .75), kind, r() < .5 ? -1 : 1, -9, 2);
@@ -138,49 +138,75 @@ export function createScene(canvas, { calm = false } = {}) {
     sprouts.done(ns);
   };
 
-  // ---------- 小精灵：每门课一只，平时在草丛里蹦，集合时站成一排 ----------
-  const elfTex = [], elfGeo = new T.PlaneGeometry(1, 1.172, 1, 1); elfGeo.translate(0, .586, 0);
-  const texOf = c => elfTex[c] ||= (() => { const k = document.createElement('canvas'); k.width = 768; k.height = 300; const x = k.getContext('2d'); ['open', 'shut', 'glad'].forEach((m, i) => { x.save(); x.translate(i * 256, 0); paintElf(x, c, m); x.restore(); }); const t = new T.CanvasTexture(k); t.colorSpace = T.NoColorSpace; t.anisotropy = 4; return t; })();
+  // ---------- 精灵：每门课一只。平时在草丛里蹦、追、躲猫猫，集合时站成一排 ----------
+  // 每个形态一张图，四格依次是：正面、侧面（朝左）、背面、欢呼
+  const FORM = [{ s: 1.15, hop: .34, pace: 1.7, step: .55 }, { s: 1.45, hop: .72, pace: 2.3, step: .95 }, { s: 1.95, fly: .75, pace: 1.5 }, { s: 2.25, hop: .3, pace: 1.9, step: 1.15 }];
+  const loader = new T.TextureLoader(), elfTex = [], elfGeo = new T.PlaneGeometry(1, 1, 1, 1); elfGeo.translate(0, .488, 0);
+  const texOf = k => elfTex[k] ||= loader.load(new URL(`./img/s${k}.webp`, import.meta.url).href, () => poke(), undefined, e => console.warn('精灵图片没有加载', e));
   const elves = new Map(); let band = [], lined = false, onElves = null, elfHot = -1;
-  const wander = e => { e.tx = pathX(e.z) + (Math.random() - .5) * 8; e.tz = HOME_Z - 7.5 - Math.random() * 8; };
+  const roam = () => { const z = HOME_Z - 7.5 - Math.random() * 8, side = Math.random() < .5 ? -1 : 1; return [pathX(z) + side * (.6 + Math.random() * (cam.aspect < 1 ? 2.1 : 4.6)), z]; };
+  const hop = (e, x, z) => { e.fx = e.x; e.fz = e.z; e.nx = x; e.nz = z; e.t = 0; };
+  const go = (e, x, z) => { e.tx = x; e.tz = z; };
+  // 玩什么：散步、躲猫猫、追别人、原地跳、打盹
+  const play = e => {
+    const r = Math.random(); e.act = 'roam'; e.time = 3 + Math.random() * 4; const others = band.filter(o => o !== e);
+    if (r < .3) { e.act = 'hide'; e.time = 2.6 + Math.random() * 3.4; go(e, ...roam()); }
+    else if (r < .5 && others.length) { e.act = 'chase'; e.pal = others[Math.random() * others.length | 0]; e.time = 5; }
+    else if (r < .62) { e.act = 'bounce'; e.time = 1.6 + Math.random(); go(e, e.x, e.z); }
+    else if (e.k === 0 && r < .84) { e.act = 'nap'; e.time = 4 + Math.random() * 3; go(e, e.x, e.z); }
+    else go(e, ...roam());
+  };
   const setElves = (list, fn) => {
     for (const e of elves.values()) e.m.visible = false; band = []; onElves = fn || null; elfHot = -1;
-    for (const { id, color } of list || []) {
+    for (const { id, stage } of list || []) {
       let e = elves.get(id);
-      if (!e) { const u = { uTex: { value: texOf(color) }, uAt: { value: new T.Vector3() }, uSq: { value: new T.Vector2(1, 1) }, uLean: { value: 0 }, uFrame: { value: 0 } };
+      if (!e) {
+        const u = { uTex: { value: texOf(stage) }, uAt: { value: new T.Vector3() }, uSq: { value: new T.Vector2(1, 1) }, uLean: { value: 0 }, uView: { value: new T.Vector2(0, 1) }, uLit: { value: 0 } };
         const m = add(elfGeo, mat({ alphaToCoverage: true, side: T.DoubleSide, uniforms: u,
-          vertexShader: `uniform vec3 uAt; uniform vec2 uSq; uniform float uLean,uFrame; varying vec2 v; varying float k; ${GROUND} void main(){ vec2 d=normalize(cameraPosition.xz-uAt.xz); vec2 s=vec2(d.y,-d.x); vec3 w=uAt; w.xz+=s*(position.x*uSq.x+uLean*position.y); w.y+=position.y*uSq.y; v=vec2((uv.x+uFrame)/3.,uv.y); k=length(w-cameraPosition); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
-          fragmentShader: `uniform sampler2D uTex; uniform vec3 uTint; varying vec2 v; varying float k; ${GROUND} void main(){ vec4 t=texture2D(uTex,v); float a=(t.a-.45)/max(fwidth(t.a),.0001)+.5; if(a<.05) discard; vec3 c=t.rgb/max(t.a,.3); c=mix(c*uTint,c*.92,uNight*.8); gl_FragColor=vec4(fogged(c,k*.5),clamp(a,0.,1.)); }` }));
-        e = { id, m, u, x: 0, z: HOME_Z - 8 - Math.random() * 7, t: 1, wait: Math.random(), next: 2 + Math.random() * 3, lean: 0, land: 9 }; e.x = pathX(e.z) + (Math.random() - .5) * 7; e.fx = e.nx = e.x; e.fz = e.nz = e.z; wander(e); elves.set(id, e); }
-      e.m.visible = true; band.push(e);
+          vertexShader: `uniform vec3 uAt; uniform vec2 uSq,uView; uniform float uLean; varying vec2 v; varying float k; ${GROUND} void main(){ vec2 d=normalize(cameraPosition.xz-uAt.xz); vec2 s=vec2(d.y,-d.x); vec3 w=uAt; w.xz+=s*(position.x*uSq.x+uLean*position.y); w.y+=position.y*uSq.y; float x=uView.y>0.?uv.x:1.-uv.x; v=vec2((x*.984+.008+uView.x)/4.,uv.y); k=length(w-cameraPosition); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
+          fragmentShader: `uniform sampler2D uTex; uniform vec3 uTint; uniform float uLit; varying vec2 v; varying float k; ${GROUND} void main(){ vec4 t=texture2D(uTex,v); float a=(t.a-.42)/max(fwidth(t.a),.0001)+.5; if(a<.05) discard; vec3 c=mix(t.rgb*mix(vec3(1.),uTint,.35),t.rgb,uNight)*(1.+uLit*.1); gl_FragColor=vec4(fogged(c,k*.4),clamp(a,0.,1.)); }` }));
+        const [x, z] = roam(); e = { id, m, u, x, z, fx: x, fz: z, nx: x, nz: z, tx: x, tz: z, t: 1, wait: Math.random() * 2, time: Math.random() * 2, act: 'roam', lean: 0, land: 9, up: 0, sink: 0, dir: 1, view: 0, turn: 0, ph: Math.random() * 9 }; elves.set(id, e);
+      }
+      e.k = stage; e.f = FORM[stage]; e.u.uTex.value = texOf(stage); e.m.visible = true; band.push(e);
     }
     line(lined || calm);
   };
   const line = on => {
-    lined = on; const n = band.length, D = 10, half = Math.tan(cam.fov * Math.PI / 360) * D * cam.aspect, per = Math.max(2, Math.min(n || 1, Math.floor((half * 2 - .4) / (cam.aspect < 1 ? 1.62 : 1.9))));
-    band.forEach((e, i) => { if (!on) { e.rise = 0; e.wait = Math.random() * .8; return wander(e); } const row = i / per | 0, cnt = Math.min(per, n - row * per), z = HOME_Z + 1.5 - D; e.tz = z; e.rise = row * 2.3; e.tx = pathX(HOME_Z - 9) + (i % per - (cnt - 1) / 2) * Math.min(2.7, half * 1.94 / per); e.wait = i * .05; });
-    if (calm) band.forEach(e => { e.x = e.nx = e.fx = e.tx; e.z = e.nz = e.fz = e.tz; e.t = 1; });
+    lined = on; const n = band.length; let D = 10.5, half, per; // 超过两排就站远一点
+    for (;;) { half = Math.tan(cam.fov * Math.PI / 360) * D * cam.aspect; per = Math.max(2, Math.min(n || 1, Math.floor((half * 2 - .3) / (cam.aspect < 1 ? 1.75 : 2.25)))); if (Math.ceil(n / per) <= 2 || D > 22) break; D += 1.5; }
+    band.forEach((e, i) => { e.pal = null; if (!on) { e.rise = 0; e.time = 0; e.wait = Math.random() * .8; return; } const row = i / per | 0, cnt = Math.min(per, n - row * per); e.act = 'line'; go(e, pathX(HOME_Z - 9) + (i % per - (cnt - 1) / 2) * Math.min(2.9, half * 1.92 / per), HOME_Z + 1.5 - D); e.rise = row * 2.75 + .24; e.wait = i * .05; });
+    if (calm) band.forEach(e => { e.x = e.nx = e.fx = e.tx; e.z = e.nz = e.fz = e.tz; e.t = 1; e.up = e.rise || 0; e.sink = 0; e.view = 0; });
   };
   const moveElves = dt => {
-    if (!band.length) return; const p = new T.Vector3(), out = [];
+    if (!band.length) return; const p = new T.Vector3(), out = [], T0 = U.uTime.value;
     band.forEach((e, i) => {
-      const hot = i === elfHot, dx = e.tx - e.x, dz = e.tz - e.z, far = Math.hypot(dx, dz);
-      if (e.t < 1) { e.t = Math.min(1, e.t + dt * (lined ? 3.6 : 2.3)); e.x = e.fx + (e.nx - e.fx) * e.t; e.z = e.fz + (e.nz - e.fz) * e.t; if (e.t === 1) e.land = 0; }
-      else if ((e.wait -= dt) <= 0) {
-        if (far > .06 || hot || !lined) { if (far < .3 && !lined) { wander(e); e.wait = .5 + Math.random() * 1.9; if (Math.random() < .5) return hop(e, e.x, e.z); } else { const s = Math.min(1, (lined ? 1.25 : .72) / Math.max(far, .001)); hop(e, e.x + dx * s, e.z + dz * s); e.wait = lined ? .02 : Math.random() < .22 ? .7 + Math.random() : .06; } }
-        else { e.wait = 1.4 + Math.random() * 3.5; if (Math.random() < .4) hop(e, e.x, e.z); }
+      const f = e.f, hot = i === elfHot; e.time -= dt; e.land += dt; e.turn -= dt;
+      if (!lined && e.time <= 0 && e.t >= 1) play(e);
+      if (e.act === 'chase' && e.pal) go(e, e.pal.x + (e.pal.x > e.x ? -1.1 : 1.1), e.pal.z + .3);
+      const dx = e.tx - e.x, dz = e.tz - e.z, far = Math.hypot(dx, dz); let vx = 0, air = 0, vz = 0;
+      if (f.fly) { // 月蝶：滑翔，不落地
+        const sp = Math.min(far * 1.6, (lined ? 6 : e.act === 'chase' ? 2.6 : 1.5)) * dt; if (far > .03) { vx = dx / far; vz = dz / far; e.x += vx * sp; e.z += vz * sp; } if (far < .25) vx = vz = 0;
+      } else if (e.t < 1) {
+        e.t = Math.min(1, e.t + dt * f.pace * (lined ? 1.7 : e.act === 'chase' ? 1.3 : 1)); e.x = e.fx + (e.nx - e.fx) * e.t; e.z = e.fz + (e.nz - e.fz) * e.t; vx = e.nx - e.fx; vz = e.nz - e.fz; air = Math.sin(Math.PI * e.t); if (e.t === 1) { e.land = 0; e.wait = lined ? .02 : e.act === 'chase' ? .05 : .08 + Math.random() * .25; }
+      } else if ((e.wait -= dt) <= 0) {
+        if (far > .12) { const s = Math.min(1, f.step * (lined ? 1.4 : 1) / far); hop(e, e.x + dx * s, e.z + dz * s); } else if (hot || e.act === 'bounce') { hop(e, e.x, e.z); } else if (lined) { e.wait = 1.5 + Math.random() * 4; if (Math.random() < .35) hop(e, e.x, e.z); } else e.wait = .3;
       }
-      e.land += dt; e.next -= dt; if (e.next < -.13) e.next = 2 + Math.random() * 4;
-      const air = Math.sin(Math.PI * e.t), sq = e.t < 1 ? 1 + air * .13 : 1 - .2 * Math.exp(-e.land * 9) * Math.cos(e.land * 22) + Math.sin(U.uTime.value * 2.4 + i) * .014;
-      e.lean += ((e.t < 1 ? (e.nx - e.fx) * .14 : 0) - e.lean) * Math.min(1, dt * 9);
-      e.up = (e.up || 0) + ((e.rise || 0) - (e.up || 0)) * (calm ? 1 : Math.min(1, dt * 3));
-      const S = 1.28; e.u.uAt.value.set(e.x, height(e.x, e.z) + e.up + (e.up > .3 ? Math.sin(U.uTime.value * 1.6 + i) * .07 : 0) + air * (hot ? .85 : .55) - .03, e.z); e.u.uSq.value.set(S * (2 - sq), S * sq); e.u.uLean.value = e.lean; e.u.uFrame.value = hot || (lined && far < .1 && e.land < .5) ? 2 : e.next < 0 ? 1 : 0;
+      const there = far < .3, hide = e.act === 'hide' && there && !hot && !lined && e.time > .7; // 蹲进草里，只露出头顶，快结束时跳出来
+      e.sink += ((hide ? (Math.sin(T0 * 1.3 + e.ph) > .82 ? .42 : .7) : 0) - e.sink) * Math.min(1, dt * (hide ? 5 : 9));
+      e.up += ((e.rise || 0) - e.up) * (calm ? 1 : Math.min(1, dt * 3));
+      // 转身：往旁边走用侧面，往远处走用背面，停下来看你
+      let view = 0; if (!there || e.t < 1) { if (Math.abs(vx) > Math.abs(vz) * .8 && Math.abs(vx) > .02) { view = 1; e.dir = vx < 0 ? 1 : -1; } else if (vz < -.02) view = 2; } if (hot || (lined && there && e.land < .7 && !f.fly) || (e.act === 'bounce' && e.t < 1)) view = 3;
+      if (view !== e.view && e.turn <= 0) { e.view = view; e.turn = .16; }
+      const wing = f.fly ? 1 + Math.sin(T0 * 9 + e.ph) * .035 : 1, breath = Math.sin(T0 * (e.act === 'nap' ? 1.5 : 2.4) + e.ph) * (e.act === 'nap' ? .035 : .014);
+      const sq = e.t < 1 ? 1 + air * .1 : 1 - .16 * Math.exp(-e.land * 8) * Math.cos(e.land * 21) + breath;
+      e.lean += ((e.t < 1 ? vx * .1 : f.fly ? vx * .16 : 0) - e.lean) * Math.min(1, dt * 7);
+      const lift = f.fly ? f.fly * (1 - e.sink) + Math.sin(T0 * 1.7 + e.ph) * .16 : air * f.hop * (hot ? 1.5 : 1), S = f.s * (hot ? 1.06 : 1);
+      e.u.uAt.value.set(e.x, height(e.x, e.z) + e.up + (e.up > .5 ? Math.sin(T0 * 1.6 + e.ph) * .07 : 0) + lift - e.sink * S - .04, e.z); e.u.uSq.value.set(S * (2 - sq) * wing, S * sq); e.u.uLean.value = e.lean; e.u.uView.value.set(e.view, e.view === 1 ? e.dir : 1); e.u.uLit.value = hot ? 1 : 0;
     });
     let best = -1, bd = 1e9;
-    band.forEach((e, i) => { const a = e.u.uAt.value; p.set(a.x, a.y + .62, a.z); const d = p.distanceTo(cam.position); p.project(cam); const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H, s = H / (2 * Math.tan(cam.fov * Math.PI / 360) * d); out.push({ x, y: y - s * .82, cy: y, r: s * .72 }); if (ptr.on && Math.hypot(x - ptr.cx, y - ptr.cy) < s * .72 && d < bd) { bd = d; best = i; } });
-    if (best !== elfHot) { elfHot = best; if (best >= 0) band[best].wait = 0; } band.at = out; onElves?.(out, elfHot);
+    band.forEach((e, i) => { const a = e.u.uAt.value, S = e.f.s; const still = lined && Math.hypot(e.tx - e.x, e.tz - e.z) < .12; p.set(a.x, (still ? height(e.x, e.z) + (e.rise || 0) + (e.f.fly || 0) : a.y) + S * .5, a.z); const d = p.distanceTo(cam.position); p.project(cam); const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H, s = H / (2 * Math.tan(cam.fov * Math.PI / 360) * d) * S; out.push({ x, y: y - s * .54, cy: y, r: s * .46 }); if (ptr.on && Math.hypot(x - ptr.cx, y - ptr.cy) < s * .46 && d < bd) { bd = d; best = i; } });
+    if (best !== elfHot) { elfHot = best; if (best >= 0) { band[best].wait = 0; band[best].turn = 0; } } band.at = out; onElves?.(out, elfHot);
   };
-  const hop = (e, x, z) => { e.fx = e.x; e.fz = e.z; e.nx = x; e.nz = z; e.t = 0; };
 
   // 萤火虫
   const F = small ? 90 : 240, fg = new T.BufferGeometry(); { const r = rng(3), p = new Float32Array(F * 3); for (let i = 0; i < p.length; i++) p[i] = r(); fg.setAttribute('position', new T.BufferAttribute(p, 3)); }

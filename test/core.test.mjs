@@ -134,3 +134,20 @@ test('小优：AI 回答的按钮只能是允许的页面', async () => {
   const x = { question: 'q', lesson: null, page: null, courses: [], weak: [], history: [] };
   assert.equal((await mk('https://bad').helper(x)).go, null); assert.equal((await mk('wrong').helper(x)).go.to, 'wrong');
 });
+
+test('精灵按进度长大：0、一点点、一半、全部学完；长大只提醒一次', async () => {
+  const { call, state } = setup(); const a = await join(call, 'A'); const s = await call(a, 'course.sample'), id = s.lessons[0].id, at = async () => (await call(a, 'course.get', { id: s.id }));
+  assert.equal(s.stage, 0); assert.equal(s.evolved, null);
+  await call(a, 'quiz.answer', { id, qid: 's1', choice: 1 }); assert.deepEqual((await at()).evolved, { from: 0, to: 1 });
+  await call(a, 'course.seen', { id: s.id }); assert.equal((await at()).evolved, null);
+  await call(a, 'quiz.answer', { id, qid: 's2', choice: 1 }); await call(a, 'quiz.answer', { id, qid: 's3', choice: 1 }); assert.equal((await at()).stage, 2);
+  await call(a, 'quiz.answer', { id, qid: 's4', choice: 1 }); await call(a, 'quiz.answer', { id, qid: 's5', choice: 1 }); assert.equal((await at()).stage, 3);
+  const c = await call(a, 'course.create', { ...cd, planned: 2 }), l = await call(a, 'lesson.add', { cid: c.id, title: '一', pages });
+  state.lessons[l.id].points = [{}]; assert.equal((await call(a, 'course.get', { id: c.id })).progress, .15);
+  assert.equal((await call(a, 'course.update', { id: c.id, planned: 10 })).planned, 10); await assert.rejects(call(a, 'course.update', { id: c.id, planned: 0.5 }), code('INPUT'));
+});
+
+test('学期按日期自动排', async () => {
+  const { terms } = await import('../public/lists.mjs');
+  assert.deepEqual(terms(new Date(2026, 11, 28)), ['2026 秋季', '2027 春季', '2027 秋季', '2028 春季']); assert.equal(terms(new Date(2027, 0, 9))[0], '2026 秋季'); assert.equal(terms(new Date(2027, 2, 9))[0], '2027 春季');
+});

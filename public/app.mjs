@@ -3,7 +3,9 @@ import { treeIcon, hash } from './paint.mjs';
 import { h, calm, glide, burstAt, shake } from './fx.mjs';
 import { createScene } from './scene.mjs';
 import { landing } from './landing.mjs';
-import { liveElf, elfColor, createHelper } from './elf.mjs';
+import { spirit, createHelper } from './elf.mjs';
+import { STAGES } from './core.mjs';
+import { SCHOOLS, terms, OTHER } from './lists.mjs';
 import { readSlides, readPhoto, openPdf, pdfStore } from './files.mjs';
 
 // ---------- 小工具 ----------
@@ -71,7 +73,7 @@ function shell(current, body, kind) {
   leaveLanding?.(); leaveLanding = null;
   if (!head) {
     const nav = h('nav.pill', { 'aria-label': '主导航' }, [['home', '课程'], ['wrong', '错题本'], ['forest', '树林'], ['me', '我']].map(([p, t]) => h('a', { href: '#' + p }, t)));
-    head = [demo ? h('div.demo', {}, '预览版：数据只存在你的浏览器里，没有接 AI，请用示例课体验。') : '', h('header.top', {}, h('a.brand', { href: '#home' }, 'UniUU'), nav,
+    head = [demo ? h('div.demo', {}, '预览版：数据只存在你的浏览器里，没有接 AI，请用示例课体验。') : '', h('header.top', {}, h('a.brand', { href: '#home', 'aria-label': 'UniUU 首页' }, h('img', { src: 'img/logo.webp', alt: '' }), 'UniUU'), nav,
       h('button.timer', { onclick: toggleTimer }, h('canvas', { 'aria-hidden': 'true' }), h('span.num', {}, '计时')))];
     slideNav = glide(nav, 'a', a => a.hasAttribute('aria-current')); head.nav = nav;
   }
@@ -101,35 +103,58 @@ function gate() {
 }
 
 // ---------- 课程 ----------
-const summary = c => `${c.lessons.length} 节课${c.wrong ? `，${c.wrong} 道错题` : ''}${c.exam ? `，${daysTo(c.exam)}` : ''}`;
+const summary = c => `${STAGES[c.stage].slice(0, 3)} ${Math.round(c.progress * 100)}%${c.wrong ? `，${c.wrong} 道错题` : ''}${c.exam ? `，${daysTo(c.exam)}` : ''}`;
 let lined = false;
 async function home() {
   const [cs, fresh] = await Promise.all([api('courses'), api('me')]);
   me = fresh; scene?.forest(me);
   const greet = h('div', {}, h('h1', {}, `${me.nick}，今天学哪门课？`), h('p.count', {}, me.trees + me.saplings ? h('a', { href: '#forest' }, `山谷里有你的 ${me.trees} 棵树，${me.saplings} 棵小树苗`) : '山谷还空着。点右上角的「计时」，学满 25 分钟就长出第一棵树。'));
   // 没有 3D 的设备：小精灵直接站在卡片上
-  if (!scene) return shell('home', [greet, h('div.courses', {}, cs.map(c => h('a.course', { href: '#course-' + c.id, 'data-tilt': true }, liveElf(elfColor(c)), h('h2', {}, c.name), h('p.soft', {}, `${c.school}，${c.code}`), h('p', {}, summary(c)))), h('button.course.new', { onclick: newCourse }, '加入一门课'))], 'open');
+  if (!scene) return shell('home', [greet, h('div.courses', {}, cs.map(c => h('a.course', { href: '#course-' + c.id, 'data-tilt': true }, spirit(c.stage), h('h2', {}, c.name), h('p.soft', {}, `${c.school}，${c.code}`), h('p', {}, summary(c)))), h('button.course.new', { onclick: newCourse }, '加入一门课'))], 'open');
   const tags = cs.map(c => h('a.nametag', { href: '#course-' + c.id }, h('b', {}, c.name), h('small', {}, summary(c))));
   const call = h('button.light', { type: 'button', onclick: () => gather(!lined) }), hint = h('p.hint', { role: 'status' });
   const layer = h('div.tags', {}, tags);
-  const gather = on => { lined = on || calm.matches; scene.line(lined); layer.classList.toggle('on', lined); call.textContent = lined ? '解散，去玩吧' : '集合，选一门课'; call.hidden = calm.matches || !cs.length; hint.textContent = !cs.length ? '还没有小精灵。加入一门课，就会来一只。' : lined ? '点一只小精灵，进入它的课' : `${cs.length} 只小精灵在草丛里玩，每只代表一门课`; };
+  const gather = on => { lined = on || calm.matches; scene.line(lined); layer.classList.toggle('on', lined); layer.closest('main')?.classList.toggle('gathered', lined); call.textContent = lined ? '解散，去玩吧' : '集合，选一门课'; call.hidden = calm.matches || !cs.length; hint.textContent = !cs.length ? '还没有小精灵。加入一门课，就会来一只。' : lined ? '点一只小精灵，进入它的课' : `${cs.length} 只小精灵正在玩，点一只试试`; };
   shell('home', [greet, layer, h('div.dock', {}, hint, h('div.row', {}, call, h('button', { type: 'button', onclick: newCourse }, '加入一门课')))], 'open');
   const main = app.lastChild; gather(lined);
-  scene.elves(cs.map(c => ({ id: c.id, color: elfColor(c) })), (at, hot) => { main.style.cursor = hot >= 0 ? 'pointer' : ''; at.forEach((p, i) => { tags[i].style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`; tags[i].classList.toggle('hot', i === hot); }); });
-  // 玩的时候点到谁，大家都会站过来；站好以后再点，就进入那门课
-  main.addEventListener('click', e => { if (e.target.closest('a, button')) return; const i = scene.elfAt(e.clientX, e.clientY); if (i < 0) scene.bloom(e.clientX, e.clientY); else if (lined) go('course-' + cs[i].id); else gather(true); });
+  scene.elves(cs.map(c => ({ id: c.id, stage: c.stage })), (at, hot) => { main.style.cursor = hot >= 0 ? 'pointer' : ''; at.forEach((p, i) => { tags[i].style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`; tags[i].classList.toggle('hot', i === hot); }); });
+  // 直接点一只精灵，就进入它的课；点草地会开花
+  main.addEventListener('click', e => { if (e.target.closest('a, button')) return; const i = scene.elfAt(e.clientX, e.clientY); if (i < 0) scene.bloom(e.clientX, e.clientY); else go('course-' + cs[i].id); });
+  await evolve(cs);
 }
+// 精灵长大时放一次动画
+async function evolve(cs) {
+  for (const c of cs.filter(x => x.evolved)) {
+    const { from, to } = c.evolved; await api('course.seen', { id: c.id });
+    await new Promise(done => modal('它长大了！', close => {
+      const old = spirit(from), now = spirit(to, 'hero', STAGES[to]), box = h('div.evolve', {}, old, now);
+      setTimeout(() => { box.classList.add('go'); setTimeout(() => burstAt(box), calm.matches ? 0 : 1100); }, 500);
+      box.closest?.('dialog'); queueMicrotask(() => document.querySelector('dialog:last-of-type')?.addEventListener('close', done, { once: true }));
+      return h('div', {}, box, h('h3', { style: 'text-align:center' }, STAGES[to]), h('p', { style: 'text-align:center' }, `「${c.name}」已经学了 ${Math.round(c.progress * 100)}%。`, to === 3 ? '整门课都学完了，它会一直守着你的山谷。' : ''), h('div.row', { style: 'justify-content:center;margin-top:16px' }, h('button.main', { onclick: close }, '继续')));
+    }));
+  }
+}
+const growth = c => h('div.growth', {}, h('ol', { 'aria-label': `现在是${STAGES[c.stage]}` }, STAGES.map((n, i) => h('li' + (i === c.stage ? '.now' : i < c.stage ? '.past' : ''), {}, spirit(i), h('small', {}, n.split(' · ')[1])))),
+  h('div.meter', {}, h('i', { style: `width:${Math.max(2, c.progress * 100)}%` })),
+  h('p.soft', {}, `学了 ${Math.round(c.progress * 100)}%，按一共 ${c.planned} 节课计算。`, c.sample ? null : h('button.quiet', { onclick: () => modal('修改课程安排', close => h('form', { onsubmit: busy('正在保存', async e => { await api('course.update', { id: c.id, ...values(e.target) }); close(); route(); }) }, field('这学期一共几节课', { name: 'planned', id: 'planned2', type: 'number', min: 1, max: 60, value: c.planned, required: true }), field('考试日期（可不填）', { name: 'exam', id: 'exam2', type: 'date', value: c.exam || '' }), h('button.main', {}, '保存'))) }, '修改')));
 const daysTo = d => { const [y, m, day] = d.split('-').map(Number), n = Math.round((new Date(y, m - 1, day) - new Date().setHours(0, 0, 0, 0)) / 864e5); return n > 0 ? `离考试还有 ${n} 天` : n === 0 ? '今天考试' : '考试已结束'; };
 function newCourse() {
   modal('加入一门课', close => {
     const langs = name => { const s = h('select', { name, id: name }); s.append(...['中文', 'English', 'Deutsch', 'Français'].map(x => h('option', {}, x))); return s; };
-    return h('form', { onsubmit: busy('正在加入', async e => { const c = await api('course.create', values(e.target)); close(); go('course-' + c.id); }) },
+    // 下拉选择；列表里没有就选「其他」，自己填
+    const choose = (label, name, list) => {
+      const own = h('input', { name: name + '2', id: name + '2', hidden: true, maxLength: name === 'term' ? 16 : 40, placeholder: '请填写', 'aria-label': `填写${label}` });
+      const sel = h('select', { name, id: name, required: true, onchange: () => { const o = sel.value === OTHER; own.hidden = !o; own.required = o; if (o) own.focus(); } });
+      sel.append(h('option', { value: '' }, '请选择'), ...list.map(x => (x.group ? h('optgroup', { label: x.group }, x.items.map(t => h('option', {}, t))) : h('option', {}, x))), h('option', { value: OTHER }, '其他，自己填写'));
+      return h('div', {}, h('label', {}, label, sel), own);
+    };
+    return h('form', { onsubmit: busy('正在加入', async e => { const v = values(e.target); if (v.school === OTHER) v.school = v.school2; if (v.term === OTHER) v.term = v.term2; const c = await api('course.create', v); close(); go('course-' + c.id); }) },
       field('课程名', { name: 'name', id: 'cname', required: true, maxLength: 40, placeholder: '例如：数据科学基础' }),
-      field('学校', { name: 'school', id: 'school', required: true, maxLength: 40, placeholder: '写全称，和同学保持一致' }),
-      h('div.two', {}, field('课程码', { name: 'code', id: 'code', required: true, maxLength: 24, placeholder: '课表上的编号' }), field('学期', { name: 'term', id: 'term', required: true, maxLength: 16, placeholder: '例如：2027 春' })),
+      choose('学校', 'school', SCHOOLS),
+      h('div.two', {}, choose('学期', 'term', terms()), field('课程码', { name: 'code', id: 'code', required: true, maxLength: 24, placeholder: '课表上的编号' })),
       h('p.soft', {}, '学校、课程码、学期都相同的人，会进入同一个论坛。'),
       h('div.two', {}, h('label', {}, '用什么语言讲解', langs('explainLang')), h('label', {}, '用什么语言出题', langs('quizLang'))),
-      field('考试日期（可不填）', { name: 'exam', id: 'exam', type: 'date' }),
+      h('div.two', {}, field('这学期一共几节课', { name: 'planned', id: 'planned', type: 'number', min: 1, max: 60, value: 14, required: true }), field('考试日期（可不填）', { name: 'exam', id: 'exam', type: 'date' })),
       h('button.main', {}, '加入课程'));
   });
 }
@@ -151,8 +176,9 @@ async function course(id) {
   const drop = h('div.drop', { ondragover: e => { e.preventDefault(); drop.classList.add('over'); }, ondragleave: () => drop.classList.remove('over'), ondrop: e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); } },
     h('h2', {}, `上传第 ${(c.lessons.at(-1)?.no || 0) + 1} 节课的课件`), status, pick, input);
   shell('home', [
-    h('div.sitter', {}, liveElf(elfColor(c))),
+    h('div.sitter', {}, spirit(c.stage)),
     h('div', {}, h('h1', {}, c.name), h('p.soft', {}, `${c.school}，${c.code}，${c.term}${c.exam ? `，${daysTo(c.exam)}` : ''}`)),
+    growth(c),
     h('div.row', {}, h('a.btn', { href: '#forum-' + id }, c.sample ? '课程论坛' : `课程论坛（${c.classmates} 位同学）`), c.wrong ? h('a.btn', { href: '#wrong-' + id }, `先复习 ${c.wrong} 道错题`) : null),
     c.lessons.length ? h('ol.path', {}, c.lessons.map(l => h('li' + (l.quizTotal && l.quizDone === l.quizTotal ? '.done' : ''), {}, h('span.n.num', {}, l.no),
       h('a', { href: '#lesson-' + l.id }, h('h3', {}, l.title), h('p.soft', {}, `${l.pageCount} 页，${l.quizDone ? `小测做了 ${l.quizDone} 题，对 ${l.quizRight} 题` : l.explained ? '讲解已生成，小测还没做' : '还没开始'}`)),
@@ -160,6 +186,7 @@ async function course(id) {
     drop,
     h('div', {}, h('button.quiet', { onclick: () => confirmBox('退出这门课？', '这门课的课件、讲解和错题会删除，不能恢复。你在论坛发的内容会保留。', '退出课程', async () => { await api('course.delete', { id }); for (const l of c.lessons) await pdfStore.del(l.id); go('home'); }) }, '退出这门课')),
   ]);
+  await evolve([c]);
 }
 
 // ---------- 一节课 ----------
@@ -233,7 +260,7 @@ async function lesson(id) {
     const done = l.quiz.filter(q => q.done).length, right = l.quiz.filter(q => q.done && q.done.choice === q.done.answer).length;
     return [
       l.quiz.map((q, i) => h('section.question', {}, h('div.row.split', {}, h('span.soft', {}, `第 ${i + 1} 题，${q.level}`), pg(q.page)), h('h3.pre', {}, q.q),
-        choices(q, async k => { l = await api('quiz.answer', { id, qid: q.id, choice: k }); if (view.id === id) { const y = scrollY; pane.classList.add('still'); paint(); scrollTo(0, y); react(pane.querySelectorAll('.question')[i]); } }),
+        choices(q, async k => { l = await api('quiz.answer', { id, qid: q.id, choice: k }); if (view.id === id) { const y = scrollY; pane.classList.add('still'); paint(); scrollTo(0, y); react(pane.querySelectorAll('.question')[i]); } if (l.quiz.every(x => x.done)) { const c = await api('course.get', { id: l.cid }); setTimeout(() => evolve([c]).catch(onError), 1400); } }),
         q.done ? h('p.pre', {}, h('b', {}, q.done.choice === q.done.answer ? '答对了。' : '答错了，已放进错题本。'), q.done.why) : null,
         q.reported ? h('p.soft', {}, '已报错，这题不计入错题本。') : h('div', {}, h('button.quiet', { onclick: () => reportQ(q) }, '这题有错')))),
       done === l.quiz.length ? h('div.keycard', {}, h('h2', {}, `做完了，${l.quiz.length} 题对 ${right} 题`), h('p', {}, right === l.quiz.length ? '这节课掌握得很好。' : '错题会在下一节课前提醒你复习。'), h('div.row', {}, right < l.quiz.length ? h('a.btn', { href: '#wrong-' + l.cid }, '现在复习错题') : null, l.sample && demo ? null : h('button', { onclick: make(true) }, '再出 5 道'), h('a.btn', { href: '#course-' + l.cid }, '回到课程'))) : null,

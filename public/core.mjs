@@ -4,6 +4,7 @@ import { SAMPLE } from './sample.mjs';
 
 export const TREE_MS = 25 * 60 * 1000;
 const HIDE_AFTER_REPORTS = 3;
+export const STAGES = ['幼年期 · 星种', '少年期 · 星芽', '青年期 · 月蝶', '成年期 · 星月守护者'];
 
 export class AppError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -63,11 +64,16 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
     quizDone: (l.quiz || []).filter(q => q.done).length,
     quizRight: (l.quiz || []).filter(q => q.done && q.done.choice === q.answer).length,
   });
+  // 一节课的进度：看过讲解算三成，做完小测算七成；示例课自带讲解，只看小测
+  const lessonDone = l => { const quiz = l.quiz?.length ? l.quiz.filter(q => q.done).length / l.quiz.length : 0; return l.sample ? quiz : (l.points ? .3 : 0) + .7 * quiz; };
+  const plannedOf = (c, n) => Math.max(1, n, c.planned || (c.sample ? 1 : 14));
+  const stageOf = p => (p <= 0 ? 0 : p < .5 ? 1 : p < .999 ? 2 : 3);
   const courseView = c => {
-    const ls = lessonsOf(c.id);
+    const ls = lessonsOf(c.id), planned = plannedOf(c, ls.length), progress = Math.min(1, ls.reduce((s, l) => s + lessonDone(l), 0) / planned), stage = stageOf(progress);
     return {
+      planned, progress, stage, evolved: stage > (c.seen || 0) ? { from: c.seen || 0, to: stage } : null,
       id: c.id, name: c.name, school: c.school, code: c.code, term: c.term, exam: c.exam,
-      explainLang: c.explainLang, quizLang: c.quizLang, sample: !!c.sample, color: c.color ?? null,
+      explainLang: c.explainLang, quizLang: c.quizLang, sample: !!c.sample,
       lessons: ls.map(lessonBrief),
       wrong: Object.values(S.wrong).filter(w => w.cid === c.id && !w.cleared).length,
       classmates: new Set(Object.values(S.courses).filter(x => x.hub === c.hub).map(x => x.uid)).size - 1,
@@ -122,8 +128,6 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
 
   const addCourse = (uid, d) => {
     const c = { id: rid(), uid, ...d };
-    const used = Object.values(S.courses).filter(x => x.uid === uid).map(x => x.color);
-    c.color = [0, 1, 2, 3, 4, 5].find(i => !used.includes(i)) ?? used.length % 6; // 小精灵的颜色
     c.hub = d.sample ? 'sample' : hubKey(c);
     S.courses[c.id] = c;
     return c;
@@ -134,6 +138,7 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
     if (!right) S.wrong[key] = { key, uid, cid: l.cid, lid: l.id, qid: q.id, topic: q.topic, fails: (w?.fails || 0) + 1, cleared: false };
     else if (w) w.cleared = true;
   };
+  const lessonsPlanned = v => { const n = Number(v || 14); if (!Number.isInteger(n) || n < 1 || n > 60) fail('INPUT', '一共几节课，请填 1 到 60'); return n; };
   const checkChoice = (q, choice) => {
     if (!Number.isInteger(choice) || choice < 0 || choice >= q.options.length) fail('INPUT', '请选择一个答案');
   };
@@ -203,12 +208,19 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
     'course.create'(uid, d) {
       const c = {
         name: text(d.name, 40, '课程名'), school: text(d.school, 40, '学校'), code: text(d.code, 24, '课程码'), term: text(d.term, 16, '学期'),
-        exam: /^\d{4}-\d\d-\d\d$/.test(d.exam || '') ? d.exam : null,
+        exam: /^\d{4}-\d\d-\d\d$/.test(d.exam || '') ? d.exam : null, planned: lessonsPlanned(d.planned),
         explainLang: text(d.explainLang || '中文', 16, '讲解语言'), quizLang: text(d.quizLang || '中文', 16, '出题语言'),
       };
       if (Object.values(S.courses).some(x => x.uid === uid && x.hub === hubKey(c))) fail('INPUT', '你已经加入这门课了');
       return courseView(addCourse(uid, c));
     },
+    'course.update'(uid, { id, planned, exam }) {
+      const c = own(S.courses, id, uid, '门课');
+      if (planned !== undefined) c.planned = lessonsPlanned(planned);
+      if (exam !== undefined) c.exam = /^\d{4}-\d\d-\d\d$/.test(exam || '') ? exam : null;
+      return courseView(c);
+    },
+    'course.seen'(uid, { id }) { const c = own(S.courses, id, uid, '门课'); c.seen = courseView(c).stage; return courseView(c); },
     'course.sample'(uid) {
       const had = Object.values(S.courses).find(c => c.uid === uid && c.sample);
       if (had) return courseView(had);

@@ -1,6 +1,8 @@
 // 首页：往下滚，就是沿着山谷往前走
 import { h, calm, glide, burst, burstAt } from './fx.mjs';
 import { treeIcon } from './paint.mjs';
+import { spirit, youyou } from './elf.mjs';
+import { STAGES } from './core.mjs';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -34,6 +36,12 @@ export function landing(app, scene, form) {
   const story = h('p', { 'aria-live': 'polite' }, says.做饭), face = h('div.story', { 'data-tilt': true }, h('p.tag', {}, '过拟合，就像'), story);
   const worlds = h('div.chips', {}, Object.keys(says).map((k, i) => h('button', { type: 'button', 'aria-pressed': String(!i), onclick: e => { worlds.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); const set = () => { story.textContent = says[k]; }; if (calm.matches) return set(); face.animate([{ transform: 'perspective(900px) rotateY(0)' }, { transform: 'perspective(900px) rotateY(90deg)' }], { duration: 190, easing: 'ease-in' }).onfinish = () => { set(); face.animate([{ transform: 'perspective(900px) rotateY(-90deg)' }, { transform: 'perspective(900px) rotateY(0)' }], { duration: 420, easing: 'cubic-bezier(.2,1.4,.4,1)' }); }; } }, k)));
 
+  // 精灵的四个形态
+  const forms = STAGES.map((_, i) => spirit(i, 'hero')), stage = h('div.forms', {}, forms), about = h('p', { 'aria-live': 'polite' });
+  const lines = ['刚加入一门课，它还在打盹。', '学了一点点，长出耳朵和小翅膀。', '学到一半，它会飞了。', '整门课学完，它成为山谷的守护者。'];
+  const steps = h('div.chips', {}, STAGES.map((n, i) => h('button', { type: 'button', onclick: e => { form4(i); if (e.isTrusted) burstAt(stage); } }, n.split(' · ')[1])));
+  const form4 = i => { forms.forEach((f, k) => f.classList.toggle('on', k === i)); steps.childNodes.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i))); about.replaceChildren(h('b', {}, STAGES[i]), h('br'), lines[i]); }; form4(0);
+
   const thanks = h('button', { type: 'button', onclick: e => { const b = e.currentTarget; b.textContent = '小树苗送出去了'; b.disabled = true; burstAt(b); scene?.bloom(innerWidth * .5, innerHeight * .8, 9); } }, '有帮助，送一棵小树苗');
 
   // 按住种树
@@ -49,15 +57,16 @@ export function landing(app, scene, form) {
   const say = (t, p) => h('div.say', {}, h('h2', {}, t.split(/(?<=[，？])/).map(x => h('span.nb', {}, x))), h('p', {}, p));
   const enter = () => document.getElementById('begin').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
   const stops = [
-    h('section.stop.hero', { id: 'top' }, floats, h('div.mid', {}, word, h('p.lead', {}, '有你优优。从第一节课，陪你走到期末。'), h('button.light', { type: 'button', onclick: enter }, '开始走'), h('p.hint', {}, '往下滚动，或者点一点草地'))),
+    h('section.stop.hero', { id: 'top' }, h('div.logo', {}, h('img', { src: 'img/logo.webp', alt: '' }), 'UniUU'), floats, h('div.float.mascot', { 'data-d': -20 }, youyou()), h('div.mid', {}, word, h('p.lead', {}, '有你优优。从第一节课，陪你走到期末。'), h('button.light', { type: 'button', onclick: enter }, '开始走'), h('p.hint', {}, '往下滚动，或者点一点草地'))),
     stop('explain', '', say('老师的课件，走着走着就懂了', '上传 PDF 或 PPT，每一页都换成听得懂的话，并且标出依据在第几页。'), cmp),
     stop('story', '.flip', say('没听懂，就换个讲法', '选一个你熟悉的世界，同一个知识点会变成那里的故事。最后再用要点卡收住。'), h('div', {}, face, worlds)),
-    stop('mates', '', say('不好意思问？匿名就好', '同一门课的人在同一片山谷里。你帮到了谁，谁就送你一棵小树苗。'), h('div.talk', {}, h('p.b1', {}, h('small', {}, '匿名提问者'), 'K 折做完以后，最后到底用哪个模型？'), h('p.b2', {}, h('small', {}, '同课同学'), '选好参数以后，用全部训练数据重新训练一次，用那个。'), thanks)),
-    stop('forest', '.flip', say('学习的时间，会长成一片树林', '每学满 25 分钟，山谷里就多一棵真正属于你的树。每一棵都不一样，同学可以来参观。'), h('div.grow', {}, big, hold)),
+    stop('grow', '', say('每一门课，养大一只小精灵', '你学得越多，它长得越大。平时它们在草丛里玩耍、躲猫猫，叫一声就会站成一排。'), h('div.evo', {}, stage, h('div.glass', {}, about, steps))),
+    stop('mates', '.flip', say('不好意思问？匿名就好', '同一门课的人在同一片山谷里。你帮到了谁，谁就送你一棵小树苗。'), h('div.talk', {}, h('p.b1', {}, h('small', {}, '匿名提问者'), 'K 折做完以后，最后到底用哪个模型？'), h('p.b2', {}, h('small', {}, '同课同学'), '选好参数以后，用全部训练数据重新训练一次，用那个。'), thanks)),
+    stop('forest', '', say('学习的时间，会长成一片树林', '每学满 25 分钟，山谷里就多一棵真正属于你的树。每一棵都不一样，同学可以来参观。'), h('div.grow', {}, big, hold)),
     h('section.stop.gatein', { id: 'begin' }, h('div.sheet', {}, form)),
   ];
   const walk = h('main.walk', {}, stops);
-  const names = [['explain', '讲解'], ['story', '故事'], ['mates', '同学'], ['forest', '树林'], ['begin', '开始']];
+  const names = [['explain', '讲解'], ['story', '故事'], ['grow', '精灵'], ['mates', '同学'], ['forest', '树林'], ['begin', '开始']];
   const nav = h('nav.pill', { 'aria-label': '首页各部分' }, names.map(([id, t]) => h('a', { href: '#' + id, onclick: e => { e.preventDefault(); document.getElementById(id).scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }); } }, t)));
   app.replaceChildren(walk, nav);
   const home = glide(nav, 'a', a => a.classList.contains('on'));
