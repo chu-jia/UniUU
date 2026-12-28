@@ -7,7 +7,8 @@ import { landing } from './landing.mjs';
 import { spirit, youyou, createHelper } from './elf.mjs';
 import { logoMenu, langSeg } from './menu.mjs';
 import { STAGES } from './core.mjs';
-import { SCHOOLS, terms, OTHER } from './lists.mjs';
+import { notesView } from './review.mjs';
+import { SCHOOLS, terms, termOf, OTHER } from './lists.mjs';
 import { readSlides, readPhoto, openPdf, pdfStore } from './files.mjs';
 import { openInk, dropInk, forgetInk, pad, toolbar } from './board.mjs';
 
@@ -78,7 +79,7 @@ let helper = null, head = null, slideNav = null, leaveLanding = null;
 function shell(current, body, kind) {
   leaveLanding?.(); leaveLanding = null;
   if (!head) {
-    const nav = h('nav.pill', { 'aria-label': 'Main navigation' }, [['home', 'Courses'], ['wrong', 'Mistakes'], ['forest', 'Forest'], ['me', 'Me']].map(([p, t]) => h('a', { href: '#' + p }, t)));
+    const nav = h('nav.pill', { 'aria-label': 'Main navigation' }, [['home', 'Courses'], ['terms', 'Semesters'], ['forest', 'Forest'], ['me', 'Me']].map(([p, t]) => h('a', { href: '#' + p }, t)));
     const timer = h('button.timer', { onclick: toggleTimer }, h('canvas', { 'aria-hidden': 'true' }), h('span.num', {}, 'Timer'));
     head = [demo ? h('div.demo', {}, 'Preview: your data stays in this browser and AI is not connected. Try the sample course.') : '', h('header.top', {}, menu(h('a.brand', { href: '#home', 'aria-label': 'UniUU home' }, h('span.mark', {}, h('i'))), true), nav, h('div.side-tools', {}, timer))];
     slideNav = glide(nav, 'a', a => a.hasAttribute('aria-current')); head.nav = nav;
@@ -166,7 +167,8 @@ function newCourse() {
       h('button.main', {}, 'Add course'));
   });
 }
-async function course(id) {
+// A course has three parts: lessons, mistakes, and everything you wrote
+async function course(id, part = 'lessons') {
   const c = await api('course.get', { id });
   const input = h('input', { type: 'file', accept: '.pdf,.pptx', hidden: true, onchange: () => input.files[0] && upload(input.files[0]) });
   const status = h('p.soft', { role: 'status' }, 'PDF and PPTX. The file stays on your device; only its text is used to write the explanation.');
@@ -186,13 +188,16 @@ async function course(id) {
   shell('home', [
     h('div.sitter', {}, spirit(c.stage)),
     h('div', {}, h('h1', {}, c.name), h('p.soft', {}, L('{0}, {1}, {2}{3}', school(c.school), c.code, tr(c.term), c.exam ? L(', {0}', daysTo(c.exam)) : ''))),
-    growth(c),
-    h('div.row', {}, h('a.btn', { href: '#forum-' + id }, c.sample ? 'Course forum' : L('Course forum ({0} {0|classmate|classmates})', c.classmates)), c.wrong ? h('a.btn', { href: '#wrong-' + id }, L('Review {0} {0|mistake|mistakes} first', c.wrong)) : null),
+    part === 'lessons' ? growth(c) : null,
+    h('div.row', {}, h('a.btn', { href: '#forum-' + id }, c.sample ? 'Course forum' : L('Course forum ({0} {0|classmate|classmates})', c.classmates))),
+    h('nav.parts', { 'aria-label': 'Parts of this course' }, [['course', 'lessons', 'Lessons'], ['wrong', 'wrong', c.wrong ? L('Mistakes ({0})', c.wrong) : 'Mistakes'], ['notes', 'notes', 'My notes']].map(([to, k, t]) => h('a', { href: `#${to}-${id}`, 'aria-current': k === part ? 'page' : null }, t))),
+    ...(part === 'wrong' ? await mistakes(id) : part === 'notes' ? await notesView({ course: c, api, busy, toast, open: (lid, n) => { Object.assign(view, { id: lid, page: n, tab: 'notes', draft: '', photo: null, write: false }); go('lesson-' + lid); } }) : [
     c.lessons.length ? h('ol.path', {}, c.lessons.map(l => h('li' + (l.quizTotal && l.quizDone === l.quizTotal ? '.done' : ''), {}, h('span.n.num', {}, l.no),
       h('a', { href: '#lesson-' + l.id }, h('h3', {}, l.title), h('p.soft', {}, L('{0} {0|page|pages}, {1}', l.pageCount, l.quizDone ? L('{0} quiz {0|question|questions} done, {1} right', l.quizDone, l.quizRight) : l.explained ? 'Explained, quiz not done yet' : 'Not started'))),
       h('div.row', {}, h('a.btn', { href: '#lesson-' + l.id }, l.quizDone ? 'Continue' : 'Start'), c.sample ? null : h('button.quiet', { onclick: () => confirmBox('Delete this lesson?', 'Its explanation, chat, quiz and mistakes will be deleted. This cannot be undone.', 'Delete lesson', async () => { await api('lesson.delete', { id: l.id }); await pdfStore.del(l.id); await dropInk(l.id); route(); }) }, 'Delete'))))) : null,
     drop,
     h('div', {}, h('button.quiet', { onclick: () => confirmBox('Leave this course?', 'Its slides, explanations and mistakes will be deleted. This cannot be undone. Your forum posts stay.', 'Leave course', async () => { await api('course.delete', { id }); for (const l of c.lessons) { await pdfStore.del(l.id); await dropInk(l.id); } go('home'); }) }, 'Leave this course')),
+    ]),
   ]);
   await evolve([c]);
 }
@@ -314,9 +319,9 @@ const react = box => { const bad = box?.querySelector('.opts .wrong'); if (bad) 
 const choices = (q, pick, state = q.done) => h('div.opts', {}, q.options.map((o, k) => h('button' + (state ? (k === state.answer ? '.right' : k === state.choice ? '.wrong' : '') : ''), { disabled: !!state, onclick: busy(null, () => pick(k)) }, o, state && k === state.answer ? ' (correct answer)' : '')));
 
 // ---------- Mistakes ----------
-async function wrong(cid) {
+async function mistakes(cid) {
   const list = await api('wrong.list', { cid });
-  const groups = {}; for (const w of list) (groups[L('{0}: {1}', w.course, w.topic)] ||= []).push(w);
+  const groups = {}; for (const w of list) (groups[exact(w.topic)] ||= []).push(w);
   const item = w => {
     const box = h('section.question', {});
     const draw = res => box.replaceChildren(...[h('div.row.split', {}, h('a.soft', { href: '#lesson-' + w.lid, onclick: () => { Object.assign(view, { id: w.lid, page: w.page, tab: 'explain', draft: '', photo: null }); } }, L('Lesson {0}, slide {1}', w.lesson, w.page)), h('span.soft', {}, L('Missed {0} {0|time|times}', w.fails))), h('h3.pre', {}, w.q),
@@ -324,8 +329,19 @@ async function wrong(cid) {
       res ? h('p.pre', {}, h('b', {}, res.right ? 'Correct. Removed from Mistakes. ' : 'Not there yet. It stays in Mistakes. '), res.why) : null].filter(Boolean));
     draw(null); return box;
   };
-  shell('wrong', [h('h1', {}, 'Mistakes'), list.length ? h('p', {}, L('{0} {0|question|questions} to review, sorted by topic. Get one right and it leaves the list.', list.length)) : h('p', {}, 'No mistakes right now. Wrong quiz answers will show up here.'),
-    Object.entries(groups).map(([t, ws]) => h('div', {}, h('h2', {}, t), h('p', {}, ''), ws.map(item)))]);
+  return [list.length ? h('p', {}, L('{0} {0|question|questions} to review, sorted by topic. Get one right and it leaves the list.', list.length)) : h('p', {}, 'No mistakes right now. Wrong quiz answers will show up here.'),
+    Object.entries(groups).map(([t, ws]) => h('div', {}, h('h2', {}, t), ws.map(item)))];
+}
+
+// ---------- Semesters: all courses, one column per semester ----------
+async function semesters() {
+  const cs = await api('courses'), cols = new Map();
+  for (const c of cs) { const t = c.sample ? { name: 'Sample', order: 2e6 } : termOf(c.term); if (!cols.has(t.name)) cols.set(t.name, { ...t, list: [] }); cols.get(t.name).list.push(c); }
+  const now = termOf(terms()[0]).name;
+  shell('terms', [h('div.row.split', {}, h('h1', {}, 'Semesters'), h('button.main', { onclick: newCourse }, 'Add a course')),
+    h('div.terms', {}, [...cols.values()].sort((a, b) => a.order - b.order).map(t => h('section.term' + (t.name === now ? '.now' : ''), {}, h('h2', {}, tr(t.name)), t.name === now ? h('p.soft', {}, 'This semester') : null,
+      t.list.map(c => h('article.klass', {}, h('a.klass-top', { href: '#course-' + c.id }, spirit(c.stage), h('span', {}, h('b', {}, c.name), h('small', {}, L('{0}, {1}', school(c.school), c.code)))), h('div.meter', { role: 'img', 'aria-label': `${Math.round(c.progress * 100)}%` }, h('i', { style: `width:${Math.max(2, c.progress * 100)}%` })),
+        h('div.links', {}, h('a', { href: '#course-' + c.id }, L('{0} {0|lesson|lessons}', c.lessons.length)), h('a', { href: '#wrong-' + c.id }, L('{0} {0|mistake|mistakes}', c.wrong)), h('a', { href: '#notes-' + c.id }, 'My notes')))))))]);
 }
 
 // ---------- Forum ----------
@@ -389,14 +405,14 @@ async function mine() {
 }
 
 // ---------- Router ----------
-let redraw = null, turn = 0;
+let redraw = null, turn = 0, lastCourse = null;
 async function route() {
   const now = ++turn; redraw = null; leaveLesson?.();
   document.querySelectorAll('dialog').forEach(d => d.close());
   if (!me) return gate();
   const [, name, id] = location.hash.match(/^#([a-z]+)(?:-(.+))?$/) || [null, 'home'];
-  const pages = { home, course, lesson, wrong, forum, post, forest, me: mine };
-  try { await (pages[name] || home)(id); if (now === turn && name !== 'lesson') scrollTo(0, 0); } catch (e) { if (now !== turn) return; onError(e); if (e.code === 'NOT_FOUND') go('home'); }
+  const pages = { home, course: id => course(id), wrong: id => (id ? course(id, 'wrong') : semesters()), notes: id => (id ? course(id, 'notes') : semesters()), terms: semesters, lesson, forum, post, forest, me: mine };
+  try { await (pages[name] || home)(id); const inCourse = /^(course|wrong|notes)$/.test(name) ? id : null; if (now === turn && name !== 'lesson' && !(inCourse && inCourse === lastCourse)) scrollTo(0, 0); lastCourse = inCourse; } catch (e) { if (now !== turn) return; onError(e); if (e.code === 'NOT_FOUND') go('home'); }
 }
 addEventListener('hashchange', () => { if (me) route(); });
 let rz, lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(() => { if (me) paintTimer(); redraw?.(); }, 180); });

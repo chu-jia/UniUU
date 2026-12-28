@@ -7,19 +7,20 @@ const COLORS = [['#24408e', 'Blue'], ['#d8326f', 'Red'], ['#12805c', 'Green'], [
 const SIZES = { pen: .0042, mark: .03 }; // line width as a share of the page width, so ink scales with the page
 const hand = { tool: 'pen', color: COLORS[0][0], stylus: false }; // shared by the slide and the board
 const cache = new Map();
+let kept = false; // ask the browser once not to clear this data when space runs low
 
 // Ink of one lesson: { slides: { page: strokes }, notes: { page: strokes }, text: { page: string }, tall: { page: number } }
 export async function openInk(id) {
   if (!cache.has(id)) { const d = await pdfStore.get('ink:' + id); cache.set(id, { slides: {}, notes: {}, text: {}, tall: {}, ...d }); }
   const data = cache.get(id); let timer = 0;
   const flush = () => { if (timer) { clearTimeout(timer); timer = 0; pdfStore.put('ink:' + id, structuredClone(data)); } };
-  return { data, flush, save() { clearTimeout(timer); timer = setTimeout(flush, 500); } };
+  return { data, flush, save() { if (!kept) { kept = true; navigator.storage?.persist?.().catch(() => {}); } clearTimeout(timer); timer = setTimeout(flush, 500); } };
 }
 export const dropInk = id => { cache.delete(id); return pdfStore.del('ink:' + id); };
 export const forgetInk = () => cache.clear();
 
 // A stroke: { t: 'pen' | 'mark', c: colour, p: [x, y, pressure, ...] } with x and y as shares of the width
-function paint(ctx, s, w) {
+export function paint(ctx, s, w) {
   const p = s.p, n = p.length / 3, base = SIZES[s.t] * w; if (!n) return;
   ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = ctx.fillStyle = s.c; ctx.globalAlpha = s.t === 'mark' ? .34 : 1;
   const X = i => p[i * 3] * w, Y = i => p[i * 3 + 1] * w;
@@ -40,7 +41,7 @@ export function pad({ list, set, scroller }) {
   const wipe = c => { const x = c.getContext('2d'); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.restore(); return x; };
   const draw = () => { const x = wipe(done); for (const s of list()) paint(x, s, W); };
   const sketch = () => { raf = 0; const x = wipe(live); if (now) paint(x, now, W); };
-  const at = e => { const b = el.getBoundingClientRect(), k = el.offsetWidth / b.width; return [(e.clientX - b.left) * k / W, (e.clientY - b.top) * k / W]; };
+  const at = e => { if (W !== el.offsetWidth) fit(); const b = el.getBoundingClientRect(), k = el.offsetWidth / b.width; return [(e.clientX - b.left) * k / W, (e.clientY - b.top) * k / W]; };
   const commit = next => { past.push(before || list()); if (past.length > 60) past.shift(); before = null; set(next); draw(); el.dispatchEvent(new Event('ink')); };
   let wiped = null; // last eraser position, so a fast sweep leaves no gaps
   const rub = e => { const [x1, y1] = at(e), [x0, y0] = wiped || [x1, y1], steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / .01)); wiped = [x1, y1]; for (let i = 1; i <= steps; i++) rubAt(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps); };

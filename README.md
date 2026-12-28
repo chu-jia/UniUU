@@ -41,7 +41,9 @@ The free plan sleeps after 15 minutes without visitors, and **accounts, courses,
 |---|---|
 | Understand | Explanations and answers cite slide pages; photo questions give a hint before the solution; any point can become a story with a list of key points |
 | Write | Draw on the slides or on a notes board beside them with a stylus, finger or mouse: pen, highlighter, eraser, undo, one page of notes per slide. Saved on this device only |
-| Check | 5 quiz questions per lesson; mistakes sorted by topic, removed once answered correctly; faulty questions can be reported |
+| Review | Every course has a "My notes" part: all slides you wrote on next to your notes, or all slides, and one PDF download to keep |
+| Semesters | All courses in columns by semester. "Autumn 2026", "2026fall" and "HS26" count as the same one |
+| Check | 5 quiz questions per lesson; each course keeps its own mistakes, sorted by topic, removed once answered correctly; faulty questions can be reported |
 | Classmates | People with the same university, course code and semester share a forum; questions carry their page number; anonymous posts, reports and blocking |
 | Sprites | One per course. They play in the grass; click one, or line them up and choose. They grow with your progress. UU in the bottom right answers questions any time |
 | Forest | Optional timer, 1 tree per 25 minutes; an answer marked helpful earns a sapling; visit other forests, or keep yours private |
@@ -78,6 +80,7 @@ Not built yet: comics, online course recommendations, mock exams, flashcards, re
 | `public/lists.mjs` | University and semester options; add universities here |
 | `public/fx.mjs` | Card tilt, button colour, petals and other small effects |
 | `public/board.mjs` | Handwriting on slides and the notes board |
+| `public/review.mjs` | "My notes" of a course and the PDF download |
 | `public/files.mjs` | Reads PDF, PPTX and photos |
 | `public/sample.mjs` | The sample course |
 | `public/img/` | Sprites, UU and the logo (one coloured layer, one lettering layer) |
@@ -91,6 +94,7 @@ Not built yet: comics, online course recommendations, mock exams, flashcards, re
 - **Login:** people only enter a nickname and the account lives in the browser, so it cannot be recovered on another device.
 - **Database:** data sits in `data/db.json`, which suits a trial with a few dozen people. More users need a real database.
 - **Privacy:** PDF files stay on the uploader's device, but the slide text is stored on the server and sent to the AI service you choose. You need a privacy notice.
+- **Slides and handwriting:** PDF files, ink and typed notes are stored in the browser of one device. Clearing browser data deletes them, so download the PDF of a course to keep a copy. Syncing between devices needs a login first.
 - **HTTPS:** required on the public web.
 - **Scanned PDFs:** slides without a text layer cannot be read yet.
 

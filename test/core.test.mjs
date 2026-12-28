@@ -162,7 +162,7 @@ test('locales: same placeholders on both sides, and every language covers the sa
   const de = (await import('../public/locales/de.mjs')).WORDS, zh = (await import('../public/locales/zh.mjs')).WORDS;
   const marks = s => [...new Set(s.match(/\{\d/g) || [])].sort().join();
   for (const w of [de, zh]) for (const [k, v] of Object.entries(w)) assert.equal(marks(v), marks(k), k);
-  const same = new Set(['UniUU', 'UU', 'Timer', 'Baby', 'Quiz', 'Nickname', 'Semester', 'Start', 'Details (optional)', 'Underfitting', 'Overfitting', 'USI Università della Svizzera italiana']);
+  const same = new Set(['UniUU', 'UU', 'Timer', 'Baby', 'Quiz', 'Nickname', 'Semester', 'Start', 'Details (optional)', 'Underfitting', 'Overfitting', 'Semesters', 'USI Università della Svizzera italiana']);
   assert.deepEqual(Object.keys(zh).filter(k => !(k in de) && !same.has(k) && !zh[k].startsWith(k) && !/^[\s{}\d,:]+$/.test(k)), []);
 });
 
@@ -171,4 +171,10 @@ test('UU: explaining a page reuses an existing explanation, otherwise asks AI', 
   const { call } = setup(ai); const a = await join(call, 'A'), lid = (await call(a, 'course.sample')).lessons[0].id;
   assert.match((await call(a, 'elf.ask', { q: 'Explain page 3', lid, page: 3, slide: true })).list[0].a, /Remember: /); assert.equal(got, 0);
   await call(a, 'elf.ask', { q: 'Explain page 6', lid, page: 6, slide: true }); assert.equal(got, 1);
+});
+
+test('semesters: different spellings end up in the same column, in order', async () => {
+  const { termOf } = await import('../public/lists.mjs'); const n = s => termOf(s).name;
+  assert.equal(n('2026fall'), 'Autumn 2026'); assert.equal(n('HS26'), 'Autumn 2026'); assert.equal(n('Fr\u00fchling 2026'), 'Spring 2026'); assert.equal(n('Block A'), 'Block A');
+  assert.ok(termOf('Autumn 2025').order < termOf('Spring 2026').order && termOf('Spring 2026').order < termOf('Autumn 2026').order);
 });

@@ -149,13 +149,15 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
   // ---------- UU assistant ----------
   const IDEAS = ['What should I study next?', 'What have I not mastered yet?', 'How do I get a tree?'];
   const weak = uid => [...new Set(Object.values(S.wrong).filter(w => w.uid === uid && !w.cleared).map(w => w.topic))];
+  // the course with the most open mistakes
+  const worst = uid => { const n = {}; for (const w of Object.values(S.wrong)) if (w.uid === uid && !w.cleared) n[w.cid] = (n[w.cid] || 0) + 1; const cid = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; return cid ? `wrong-${cid}` : 'terms'; };
   const about = (q, en, k) => en.test(q) || DE[k].test(q) || ZH[k].test(q);
   // Questions that need no AI are answered from the data: cheaper and more accurate
   const known = (uid, q, loose) => {
     const w = weak(uid), mine = Object.values(S.courses).filter(c => c.uid === uid), is = (t, re, k) => q === t || (loose && about(q, re, k));
-    if (is(IDEAS[1], /mistake|master|weak/i, 'mistakes')) return w.length ? { a: `These topics are still in Mistakes: ${w.slice(0, 6).join(', ')}. Get one right and it leaves the list.`, go: { to: 'wrong', label: 'Review mistakes' } } : { a: 'Mistakes is empty. Wrong quiz answers go there automatically.' };
+    if (is(IDEAS[1], /mistake|master|weak/i, 'mistakes')) return w.length ? { a: `These topics are still in Mistakes: ${w.slice(0, 6).join(', ')}. Get one right and it leaves the list.`, go: { to: worst(uid), label: 'Review mistakes' } } : { a: 'Mistakes is empty. Wrong quiz answers go there automatically.' };
     if (is(IDEAS[0], /next|what should i/i, 'next')) {
-      if (w.length) return { a: `Fix “${w[0]}” in Mistakes first, then start a new lesson.`, go: { to: 'wrong', label: 'Review mistakes' } };
+      if (w.length) return { a: `Fix “${w[0]}” in Mistakes first, then start a new lesson.`, go: { to: worst(uid), label: 'Review mistakes' } };
       for (const c of mine) for (const l of lessonsOf(c.id)) if (!l.quiz?.length || l.quiz.some(x => !x.done)) return { a: `The quiz for lesson ${l.no} of ${c.name}, “${l.title}”, is not finished. Pick up from there.`, go: { to: `lesson-${l.id}`, label: 'Continue' } };
       return { a: mine.length ? 'You are up to date. Upload the slides for the next lesson.' : 'Add a course first, then upload the slides for lesson 1.', go: { to: 'home', label: 'Go to courses' } };
     }
@@ -333,6 +335,7 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
         const courses = Object.values(S.courses).filter(c => c.uid === uid).map(c => ({ course: c.name, exam: c.exam, lessons: lessonsOf(c.id).map(x => x.title) }));
         r = await useAI(uid).helper({ question, lesson: l, page: l && Number.isInteger(page) ? page : null, courses, weak: weak(uid).slice(0, 12), history: (S.elf[uid] || []).slice(-5) });
       }
+      if (r.go?.to === 'wrong') r = { ...r, go: { ...r.go, to: worst(uid) } };
       (S.elf[uid] ||= []).push({ q: question, a: r.a, go: r.go || null }); if (S.elf[uid].length > 30) S.elf[uid].shift();
       return elfView(uid);
     },
