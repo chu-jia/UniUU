@@ -306,7 +306,7 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
       const l = own(S.lessons, id, uid, 'Lesson');
       const p = l.points?.[point];
       if (!p) fail('INPUT', 'Get the explanation first, then pick a point');
-      const w = ['Cooking', 'Sports', 'Nature', 'Machines', 'Daily plans'].includes(world) ? world : 'Cooking';
+      const w = ['Dating', 'Gaming', 'Sports', 'Cooking', 'Nature', 'Machines', 'Daily plans'].includes(world) ? world : 'Cooking';
       const ready = l.sample && !ai ? SAMPLE.story : null;
       if (ready) l.story = { ...ready };
       else l.story = { ...(await useAI(uid).story(l, S.courses[l.cid], p, w)), point: p.title, world: w, page: p.page };

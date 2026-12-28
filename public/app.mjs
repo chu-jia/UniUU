@@ -262,7 +262,7 @@ async function lesson(id) {
   const storyBox = i => modal('Which world should the story use?', close => {
     const make = w => busy('Writing the story', async () => { l = await api('lesson.story', { id, point: i, world: w }); close(); if (view.id === id) { paint(); document.getElementById('story')?.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' }); } });
     if (demo && l.sample) return h('div', {}, h('p', {}, 'The preview has one ready story: overfitting told through cooking.'), h('p', {}, '\u00a0'), h('button.main', { onclick: make('Cooking') }, 'Read this story'));
-    return h('div.row', {}, ['Cooking', 'Sports', 'Nature', 'Machines', 'Daily plans'].map(w => h('button', { onclick: make(w) }, w)));
+    return h('div.row', {}, ['Dating', 'Gaming', 'Sports', 'Cooking', 'Nature', 'Machines', 'Daily plans'].map(w => h('button', { onclick: make(w) }, w)));
   });
 
   const chat = () => {
