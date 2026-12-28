@@ -236,7 +236,7 @@ async function lesson(id) {
   const clear = () => document.body.classList.toggle('inking', !!view.write || view.tab === 'notes' || (view.tab === 'deck' && narrow.matches));
   const writing = on => { view.write = on; clear(); slide.classList.toggle('writing', on); bar.hidden = !on; write.setAttribute('aria-pressed', String(on)); write.textContent = exact(on ? 'Done writing' : 'Write on slide'); };
   const deck = h('div.deck', {}, h('div.desk', {}, write, bar), slide, h('div.pager', {}, h('button', { onclick: () => showPage(view.page - 1) }, 'Previous'), count, h('button', { onclick: () => showPage(view.page + 1) }, 'Next')),
-    askYou(), h('button.quiet', { onclick: () => askClassmates() }, 'Stuck on this page? Ask classmates'));
+    askYou(), h('button.askyou', { type: 'button', onclick: () => askClassmates() }, h('span.pals', {}, spirit(1), spirit(0)), h('span', {}, 'Stuck on this page? Ask classmates')));
   const askClassmates = (title = '') => postBox(l.cid, { lesson: l.title, page: view.page, title });
 
   const explain = () => {

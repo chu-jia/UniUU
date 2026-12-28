@@ -289,3 +289,6 @@ dialog { background: linear-gradient(160deg, rgba(253, 251, 255, .93), rgba(240,
 .buddy { display: flex; align-items: center; gap: 4px; bottom: 14px; } .buddy.lifted { bottom: 84px; } .buddy .helper { width: 92px; height: 88px; } .bubble { border-radius: 22px 20px 20px 22px; transition: opacity .5s; } .bubble.hush { opacity: 0; } .buddy:hover .bubble { opacity: 1; }
 @media (max-width: 1000px) { .hero .mid { padding: 84px 0 104px; gap: 14px; } .mid .mascot { width: min(210px, 46vw, 25svh); } }
 @media (max-width: 860px) { .buddy, .buddy.lifted { bottom: 74px; right: 4px; } .buddy .helper { width: 60px; height: 58px; min-height: 0; } .buddy .bubble { display: none; } }
+.askyou .pals { width: 50px; height: 46px; flex: none; position: relative; } .askyou .pals .spirit { position: absolute; bottom: 0; width: 32px; } .askyou .pals .spirit:first-child { left: 0; } .askyou .pals .spirit:last-child { right: -2px; width: 27px; }
+@media (min-width: 861px) { .slide { height: calc(100svh - 432px); } }
+@media (max-width: 860px) { .askyou { min-height: 70px; } }
