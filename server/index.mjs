@@ -70,6 +70,6 @@ http.createServer(async (req, res) => {
     console.error(e);
     json(500, { error: { code: 'SERVER', message: '服务器出错了，请再试一次。' } });
   }
-}).listen(Number(process.env.PORT) || 3000, process.env.HOST || '127.0.0.1', function () {
+}).listen(Number(process.env.PORT) || 3000, process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1'), function () {
   console.log(`UniUU 已启动：http://localhost:${this.address().port}　AI：${ai ? '已接入' : '未接入（只能用示例课）'}`);
 });

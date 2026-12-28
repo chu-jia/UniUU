@@ -1,0 +1,23 @@
+# Render 部署设置。网站在 Render 里选这个仓库后会自动读取。
+services:
+  - type: web
+    name: uniuu
+    runtime: node
+    region: frankfurt
+    plan: free            # 免费版休眠或重启会清空数据；正式使用改成 starter，并打开下面的 disk
+    buildCommand: "true"  # 没有依赖要安装
+    startCommand: npm start
+    healthCheckPath: /api
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: AI_DAILY_LIMIT
+        value: "20"
+      - key: GEMINI_API_KEY
+        sync: false       # 密钥只在 Render 网页里填写，不写进代码
+      # - key: DATA_DIR
+      #   value: /var/data
+    # disk:
+    #   name: uniuu-data
+    #   mountPath: /var/data
+    #   sizeGB: 1

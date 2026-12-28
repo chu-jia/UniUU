@@ -25,6 +25,14 @@
 - **不要把 `.env` 传到 GitHub**，它已经写进 `.gitignore`。
 - 按 Google 的条款，应用开放给瑞士、欧洲经济区或英国的用户时，必须使用付费服务。自己开发时可以用免费额度。
 
+## 放到网上（Render）
+
+1. 用 GitHub 账号登录 [Render](https://render.com)，点 New → Blueprint，选 `UniUU` 仓库。设置会从 `render.yaml` 自动读取。
+2. 它会问 `GEMINI_API_KEY`，把密钥粘贴在那里。没有密钥可以先留空，网站照常打开，只有示例课和内置回答。
+3. 等几分钟，得到一个 `https://….onrender.com` 网址。以后推送到 GitHub 会自动更新。
+
+免费版 15 分钟没人访问会休眠，**休眠或重启后账号、课程、帖子会清空**，只适合演示。要保存数据，把 `render.yaml` 里的 `plan` 改成 `starter`，并打开 `DATA_DIR` 和 `disk` 两段。
+
 ## 已经做好的功能
 
 | 部分 | 功能 |

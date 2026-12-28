@@ -73,7 +73,7 @@ function shell(current, body, kind) {
   leaveLanding?.(); leaveLanding = null;
   if (!head) {
     const nav = h('nav.pill', { 'aria-label': '主导航' }, [['home', '课程'], ['wrong', '错题本'], ['forest', '树林'], ['me', '我']].map(([p, t]) => h('a', { href: '#' + p }, t)));
-    head = [demo ? h('div.demo', {}, '预览版：数据只存在你的浏览器里，没有接 AI，请用示例课体验。') : '', h('header.top', {}, h('a.brand', { href: '#home', 'aria-label': 'UniUU 首页' }, h('img', { src: 'img/logo.webp', alt: '' }), 'UniUU'), nav,
+    head = [demo ? h('div.demo', {}, '预览版：数据只存在你的浏览器里，没有接 AI，请用示例课体验。') : '', h('header.top', {}, h('a.brand', { href: '#home', 'aria-label': 'UniUU 首页' }, h('img', { src: 'img/logo.webp', alt: '' })), nav,
       h('button.timer', { onclick: toggleTimer }, h('canvas', { 'aria-hidden': 'true' }), h('span.num', {}, '计时')))];
     slideNav = glide(nav, 'a', a => a.hasAttribute('aria-current')); head.nav = nav;
   }
