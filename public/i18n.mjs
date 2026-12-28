@@ -20,6 +20,6 @@ export const L = (key, ...args) => fill(exact(key), args.map(exact));
 export function tr(s) {
   if (typeof s !== 'string' || Object.hasOwn(words, s)) return exact(s);
   shapes ||= Object.keys(words).filter(k => /\{\d\}/.test(k) && !/\{\d\|/.test(k) && k.replace(/\{\d\}|[^a-z]/gi, '').length > 5).sort((a, b) => b.length - a.length).map(k => [new RegExp('^' + k.split(/\{\d\}/).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([\\s\\S]+?)') + '$'), words[k], [...k.matchAll(/\{(\d)\}/g)].map(m => +m[1])]);
-  for (const [re, to, order] of shapes) { const m = s.match(re); if (m) { const a = []; order.forEach((n, i) => { a[n] = m[i + 1].split(', ').map(exact).join(lang === 'zh' ? '\u3001' : ', '); }); return fill(to, a); } }
+  for (const [re, to, order] of shapes) { const m = s.match(re); if (m) { const a = []; order.forEach((n, i) => { a[n] = Object.hasOwn(words, m[i + 1]) ? words[m[i + 1]] : m[i + 1].split(', ').map(exact).join(lang === 'zh' ? '\u3001' : ', '); }); return fill(to, a); } }
   return s;
 }

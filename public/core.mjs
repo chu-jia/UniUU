@@ -322,11 +322,14 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
 
     'elf.get'(uid) { return elfView(uid); },
     'elf.clear'(uid) { delete S.elf[uid]; return elfView(uid); },
-    async 'elf.ask'(uid, { q, lid, page }) {
+    async 'elf.ask'(uid, { q, lid, page, slide }) {
       const question = text(q, 1000, 'Question');
-      let r = known(uid, question, !ai);
+      const open0 = lid && Object.hasOwn(S.lessons, lid) && S.lessons[lid].uid === uid ? S.lessons[lid] : null;
+      // "Explain this page": reuse the explanation if this page already has one, so it costs nothing
+      const pt = slide ? open0?.points?.find(p => p.page === page) : null;
+      let r = pt ? { a: `${pt.body}\n\nRemember: ${pt.key}` } : slide && !ai ? { a: 'I have no explanation for this page yet. Once AI is connected, I can explain any page.' } : slide ? null : known(uid, question, !ai);
       if (!r) {
-        const l = lid && Object.hasOwn(S.lessons, lid) && S.lessons[lid].uid === uid ? S.lessons[lid] : null;
+        const l = open0;
         const courses = Object.values(S.courses).filter(c => c.uid === uid).map(c => ({ course: c.name, exam: c.exam, lessons: lessonsOf(c.id).map(x => x.title) }));
         r = await useAI(uid).helper({ question, lesson: l, page: l && Number.isInteger(page) ? page : null, courses, weak: weak(uid).slice(0, 12), history: (S.elf[uid] || []).slice(-5) });
       }

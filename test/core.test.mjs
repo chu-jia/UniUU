@@ -165,3 +165,10 @@ test('locales: same placeholders on both sides, and every language covers the sa
   const same = new Set(['UniUU', 'YouYou', 'Timer', 'Baby', 'Quiz', 'Nickname', 'Semester', 'Start', 'Details (optional)', 'Underfitting', 'Overfitting', 'USI Università della Svizzera italiana']);
   assert.deepEqual(Object.keys(zh).filter(k => !(k in de) && !same.has(k) && !zh[k].startsWith(k) && !/^[\s{}\d,:]+$/.test(k)), []);
 });
+
+test('YouYou: explaining a page reuses an existing explanation, otherwise asks AI', async () => {
+  let got = 0; const ai = { helper: async x => { got++; assert.equal(x.page, 6); return { a: 'Sure', go: null }; } };
+  const { call } = setup(ai); const a = await join(call, 'A'), lid = (await call(a, 'course.sample')).lessons[0].id;
+  assert.match((await call(a, 'elf.ask', { q: 'Explain page 3', lid, page: 3, slide: true })).list[0].a, /Remember: /); assert.equal(got, 0);
+  await call(a, 'elf.ask', { q: 'Explain page 6', lid, page: 6, slide: true }); assert.equal(got, 1);
+});

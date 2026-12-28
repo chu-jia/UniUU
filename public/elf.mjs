@@ -23,11 +23,13 @@ export function createHelper({ api, where, onError, demo }) {
     if (!loaded) { try { const r = await api('elf.get'); loaded = true; paint(r.list); ideas.replaceChildren(...r.ideas.map(t => h('button', { type: 'button', onclick: () => ask(t) }, t))); } catch (e) { onError(e); } }
     if (matchMedia('(hover: hover)').matches) box.focus();
   }
-  async function ask(q) {
+  async function ask(q, extra = {}) {
     q = q.trim(); if (!q || working) return;
     working = true; send.disabled = true; box.value = ''; log.append(h('p.me.pre', {}, q), h('div.it.think', { 'aria-label': 'YouYou is thinking' }, h('i'), h('i'), h('i'))); log.scrollTop = log.scrollHeight; face.classList.add('thinking');
-    try { paint((await api('elf.ask', { q, ...where() })).list); } catch (e) { log.querySelector('.think')?.remove(); log.lastElementChild?.remove(); box.value = q; onError(e); } finally { working = false; send.disabled = false; face.classList.remove('thinking'); }
+    try { paint((await api('elf.ask', { q, ...where(), ...extra })).list); } catch (e) { log.querySelector('.think')?.remove(); log.lastElementChild?.remove(); box.value = q; onError(e); } finally { working = false; send.disabled = false; face.classList.remove('thinking'); }
   }
+  // Lets a page ask on the student's behalf, e.g. to explain the open slide
+  root.ask = async (q, extra) => { if (panel.hidden) await toggle(true); return ask(q, extra); };
   root.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) toggle(false); });
   return root;
 }

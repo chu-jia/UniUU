@@ -4,7 +4,7 @@ import { treeIcon, hash } from './paint.mjs';
 import { h, calm, glide, burstAt, shake } from './fx.mjs';
 import { createScene } from './scene.mjs';
 import { landing } from './landing.mjs';
-import { spirit, createHelper } from './elf.mjs';
+import { spirit, youyou, createHelper } from './elf.mjs';
 import { logoMenu, langSeg } from './menu.mjs';
 import { STAGES } from './core.mjs';
 import { SCHOOLS, terms, OTHER } from './lists.mjs';
@@ -230,12 +230,13 @@ async function lesson(id) {
   const narrow = matchMedia('(max-width: 860px)');
   const jump = n => { if (narrow.matches) { view.tab = 'deck'; paint(); scrollTo(0, 0); } showPage(n); };
   const pg = n => h('button.pg', { onclick: () => jump(n), 'aria-label': L('Open slide {0}', n) }, L('Page {0}', n));
+  const askYou = () => h('button.askyou', { type: 'button', onclick: () => helper.ask(L('Explain page {0} in simple words.', view.page), { lid: id, page: view.page, slide: true }) }, youyou(), h('span', {}, 'Stuck on this page? Ask YouYou, your class assistant'));
   const bar = toolbar(() => sheet), write = h('button.write', { type: 'button', 'aria-pressed': 'false', onclick: () => writing(!view.write) }, 'Write on slide');
   // YouYou steps aside while someone writes, so it never covers the paper or the buttons
   const clear = () => document.body.classList.toggle('inking', !!view.write || view.tab === 'notes' || (view.tab === 'deck' && narrow.matches));
   const writing = on => { view.write = on; clear(); slide.classList.toggle('writing', on); bar.hidden = !on; write.setAttribute('aria-pressed', String(on)); write.textContent = exact(on ? 'Done writing' : 'Write on slide'); };
   const deck = h('div.deck', {}, h('div.desk', {}, write, bar), slide, h('div.pager', {}, h('button', { onclick: () => showPage(view.page - 1) }, 'Previous'), count, h('button', { onclick: () => showPage(view.page + 1) }, 'Next')),
-    h('button.quiet', { onclick: () => askClassmates() }, 'Stuck on this page? Ask classmates'));
+    askYou(), h('button.quiet', { onclick: () => askClassmates() }, 'Stuck on this page? Ask classmates'));
   const askClassmates = (title = '') => postBox(l.cid, { lesson: l.title, page: view.page, title });
 
   const explain = () => {
@@ -291,7 +292,7 @@ async function lesson(id) {
     const n = view.page, d = ink.data, sheet2 = pad({ list: () => d.notes[n] || [], set: s => { d.notes[n] = s; ink.save(); } }), paper = h('div.paper', { style: `--tall:${d.tall[n] || 1}` }, sheet2);
     return [h('div.row.split', {}, h('h2', {}, L('Notes for page {0}', n)), h('button.quiet', { type: 'button', onclick: () => { d.tall[n] = Math.min(6, (d.tall[n] || 1) + .6); ink.save(); paper.style.setProperty('--tall', d.tall[n]); } }, 'More space')), toolbar(() => sheet2), paper,
       h('label', {}, 'Typed notes', h('textarea', { rows: 4, maxLength: 20000, value: d.text[n] || '', placeholder: 'Type here if you prefer', oninput: e => { d.text[n] = e.target.value; ink.save(); } })),
-      h('p.soft', {}, 'Your writing is saved on this device only. Classmates cannot see it.')];
+      h('p.soft', {}, 'Your writing is saved on this device only. Classmates cannot see it.'), narrow.matches ? askYou() : null];
   };
 
   const pane = h('div.pane', { role: 'tabpanel' }), tabs = h('div.tabs', { role: 'tablist' }), names = [['deck', 'Slides'], ['explain', 'Explain'], ['ask', 'Ask'], ['quiz', 'Quiz'], ['notes', 'Notes']];
