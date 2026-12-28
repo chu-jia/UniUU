@@ -7,8 +7,9 @@ export const langSeg = (onLang, short) => h('div.seg' + (short ? '.short' : ''),
 
 export const CONTACT = 'chu.jia66@gmail.com'; // change the contact address here only
 
+// place: the row at the top, a link to the start page or back to the courses
 // member: only people who entered the site can rate. onLang: redraws the page after a language change
-export function logoMenu({ logo, member, demo, api, toast, onError, onLang }) {
+export function logoMenu({ logo, member, place, demo, api, toast, onError, onLang }) {
   let timer = 0, loaded = false;
   const copy = async (text, ok) => { try { await navigator.clipboard.writeText(text); toast(ok); } catch { toast(L('Could not copy. Please write to {0}', CONTACT)); } };
 
@@ -23,6 +24,7 @@ export function logoMenu({ logo, member, demo, api, toast, onError, onLang }) {
   const show = r => { stars.childNodes.forEach((b, i) => { b.classList.toggle('on', i < r.mine); b.setAttribute('aria-pressed', String(i + 1 === r.mine)); }); score.textContent = demo ? exact(r.mine ? 'In the preview, your rating stays in this browser.' : 'Tap a star to rate') : r.count ? L('{0} stars on average, {1} {1|rating|ratings}', r.average, r.count) : exact('No ratings yet. Be the first'); };
 
   const panel = h('div.menu', { hidden: true, id: 'logomenu' },
+    place ? h('a.place', { href: place[0] }, place[1]) : null,
     h('section', {}, h('h3', {}, 'Language'), langs),
     h('section', {}, h('h3', {}, 'Contact'), h('div.row', {}, h('a', { href: `mailto:${CONTACT}` }, CONTACT), h('button.quiet', { type: 'button', onclick: () => copy(CONTACT, 'Email address copied.') }, 'Copy'))),
     h('section', {}, h('h3', {}, 'Help'), box, h('div.row', {}, mail, h('button.quiet', { type: 'button', onclick: e => { if (filled(e)) copy(`${CONTACT}\n\n${letter()}`, 'Question and address copied.'); } }, 'Copy'))),

@@ -73,7 +73,7 @@ function grewBox() {
 // ---------- Shell ----------
 // kind: empty = a sheet, 'open' = floats on the valley, 'read' = the quiet study page
 const useLang = l => { setLang(l); head = null; helper?.remove(); helper = null; route(); };
-const menu = (logo, member) => logoMenu({ logo, member, demo, api, toast, onError, onLang: useLang });
+const menu = (logo, member, place) => logoMenu({ logo, member, place, demo, api, toast, onError, onLang: useLang });
 const langBtn = () => langSeg(useLang, true);
 let helper = null, head = null, slideNav = null, leaveLanding = null;
 function shell(current, body, kind) {
@@ -81,7 +81,7 @@ function shell(current, body, kind) {
   if (!head) {
     const nav = h('nav.pill', { 'aria-label': 'Main navigation' }, [['home', 'Courses'], ['terms', 'Semesters'], ['forest', 'Forest'], ['me', 'Me']].map(([p, t]) => h('a', { href: '#' + p }, t)));
     const timer = h('button.timer', { onclick: toggleTimer }, h('canvas', { 'aria-hidden': 'true' }), h('span.num', {}, 'Timer'));
-    head = [demo ? h('div.demo', {}, 'Preview: your data stays in this browser and AI is not connected. Try the sample course.') : '', h('header.top', {}, menu(h('a.brand', { href: '#home', 'aria-label': 'UniUU home' }, h('span.mark', {}, h('i'))), true), nav, h('div.side-tools', {}, timer))];
+    head = [demo ? h('div.demo', {}, 'Preview: your data stays in this browser and AI is not connected. Try the sample course.') : '', h('header.top', {}, menu(h('a.brand', { href: '#home', 'aria-label': 'UniUU home' }, h('span.mark', {}, h('i'))), true, ['#welcome', 'Start page']), nav, h('div.side-tools', {}, timer))];
     slideNav = glide(nav, 'a', a => a.hasAttribute('aria-current')); head.nav = nav;
   }
   if (!helper) { helper = createHelper({ api, onError, demo, where: () => { const m = location.hash.match(/^#lesson-(.+)$/); return m ? { lid: m[1], page: view.page } : {}; } }); document.body.append(helper); }
@@ -94,8 +94,12 @@ function shell(current, body, kind) {
   slideNav(); paintTimer();
 }
 
+// The start page. Someone already signed in sees a way back instead of the sign-up form
 function gate() {
   head = null; helper?.remove(); helper = null; scene?.elves(null); document.body.classList.remove('reading'); scene?.show(true); leaveLanding?.();
+  const mark = h('span.mark', { role: 'img', 'aria-label': 'UniUU' }, h('i'));
+  const open = (form, place) => { const l = landing(app, scene, form, langBtn(), menu(mark, !!me, place), !!me); leaveLanding = l.end; redraw = l.draw; };
+  if (me) return open(h('div.again', {}, h('h2', { style: 'font-size:38px' }, 'Welcome back'), h('p', {}, me.nick), h('a.btn.main', { href: '#home' }, 'Go to my courses')), ['#home', 'My courses']);
   const f = h('form', { onsubmit: busy('Entering', async e => {
     const v = values(e.target);
     session.set((await api('signup', { nick: v.nick, publicForest: v.see === 'all' })).token);
@@ -109,7 +113,7 @@ function gate() {
     h('h2', { style: 'font-size:38px' }, 'Welcome back'), field('Login name', { name: 'name', id: 'lname', required: true, maxLength: 30, autocomplete: 'username' }), field('Password', { name: 'password', id: 'lpass', type: 'password', required: true, autocomplete: 'current-password' }), h('button.main', {}, 'Log in'), h('button.quiet', { type: 'button', onclick: () => swap(false) }, 'I am new here'));
   const swap = on => { f.hidden = on; back.hidden = !on; (on ? back : f).querySelector('input').focus(); };
   f.elements.see.append(h('option', { value: 'all' }, 'Everyone: shows nickname and tree count only'), h('option', { value: 'me' }, 'Only me'));
-  const l = landing(app, scene, h('div', {}, f, back), langBtn(), menu(h('span.mark', { role: 'img', 'aria-label': 'UniUU' }, h('i')), false)); leaveLanding = l.end; redraw = l.draw;
+  open(h('div', {}, f, back));
 }
 
 // ---------- Courses ----------
@@ -421,7 +425,7 @@ async function route() {
   document.querySelectorAll('dialog').forEach(d => d.close());
   if (!me) return gate();
   const [, name, id] = location.hash.match(/^#([a-z]+)(?:-(.+))?$/) || [null, 'home'];
-  const pages = { home, course: id => course(id), wrong: id => (id ? course(id, 'wrong') : semesters()), notes: id => (id ? course(id, 'notes') : semesters()), terms: semesters, lesson, forum, post, forest, me: mine };
+  const pages = { home, course: id => course(id), wrong: id => (id ? course(id, 'wrong') : semesters()), notes: id => (id ? course(id, 'notes') : semesters()), terms: semesters, lesson, forum, post, forest, me: mine, welcome: gate };
   try { await (pages[name] || home)(id); const inCourse = /^(course|wrong|notes)$/.test(name) ? id : null; if (now === turn && name !== 'lesson' && !(inCourse && inCourse === lastCourse)) scrollTo(0, 0); lastCourse = inCourse; } catch (e) { if (now !== turn) return; onError(e); if (e.code === 'NOT_FOUND') go('home'); }
 }
 addEventListener('hashchange', () => { if (me) route(); });
