@@ -117,3 +117,20 @@ test('AI：兼容接口的格式', async () => {
   const r = await ai.answer({ title: 't', pages: [{ n: 1, text: 'x' }], chat: [] }, { explainLang: '中文' }, { question: 'q' });
   assert.equal(r.text, '好'); assert.equal(got[0], 'https://x/v1/chat/completions'); assert.equal(got[1].model, 'm');
 });
+
+test('小优：常见问题用数据回答不耗 AI；其余交给 AI；别人的课件不会混进来', async () => {
+  let got; const ai = { helper: async x => { got = x; return { a: '好的', go: null }; } };
+  const { call, state } = setup(ai); const [a, b] = [await join(call, 'A'), await join(call, 'B')];
+  const ca = await call(a, 'course.create', cd), l = await call(a, 'lesson.add', { cid: ca.id, title: '一', pages });
+  assert.equal((await call(a, 'elf.ask', { q: '我接下来该学什么？' })).list[0].go.to, `lesson-${l.id}`); assert.equal(got, undefined);
+  await call(a, 'elf.ask', { q: '随便聊聊', lid: l.id, page: 1 }); assert.equal(got.lesson.id, l.id); assert.equal(got.history.length, 1);
+  await call(b, 'elf.ask', { q: '你好', lid: l.id }); assert.equal(got.lesson, null);
+  const uid = state.tokens[a]; await call(a, 'me.delete'); assert.ok(!state.elf[uid]);
+  const plain = setup(); const c = await join(plain.call, 'C'); assert.match((await plain.call(c, 'elf.ask', { q: '量子力学是什么' })).list[0].a, /接上 AI/);
+});
+
+test('小优：AI 回答的按钮只能是允许的页面', async () => {
+  const mk = go => createAI({ AI_BASE_URL: 'https://x', AI_API_KEY: 'k', AI_MODEL: 'm' }, async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ text: '好', go }) } }] })));
+  const x = { question: 'q', lesson: null, page: null, courses: [], weak: [], history: [] };
+  assert.equal((await mk('https://bad').helper(x)).go, null); assert.equal((await mk('wrong').helper(x)).go.to, 'wrong');
+});

@@ -32,6 +32,8 @@ const own = (map, id, uid, label) => {
 export function createCore({ state, save = () => {}, now = Date.now, ai = null, dailyLimit = 80 }) {
   const S = state;
 
+  S.elf ||= {}; // 小优助手的对话
+
   // ---------- 内部工具 ----------
   const hubKey = c => [c.school, c.code, c.term].map(norm).join('|');
   const lessonsOf = cid => Object.values(S.lessons).filter(l => l.cid === cid).sort((a, b) => a.no - b.no);
@@ -65,7 +67,7 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
     const ls = lessonsOf(c.id);
     return {
       id: c.id, name: c.name, school: c.school, code: c.code, term: c.term, exam: c.exam,
-      explainLang: c.explainLang, quizLang: c.quizLang, sample: !!c.sample,
+      explainLang: c.explainLang, quizLang: c.quizLang, sample: !!c.sample, color: c.color ?? null,
       lessons: ls.map(lessonBrief),
       wrong: Object.values(S.wrong).filter(w => w.cid === c.id && !w.cleared).length,
       classmates: new Set(Object.values(S.courses).filter(x => x.hub === c.hub).map(x => x.uid)).size - 1,
@@ -120,6 +122,8 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
 
   const addCourse = (uid, d) => {
     const c = { id: rid(), uid, ...d };
+    const used = Object.values(S.courses).filter(x => x.uid === uid).map(x => x.color);
+    c.color = [0, 1, 2, 3, 4, 5].find(i => !used.includes(i)) ?? used.length % 6; // 小精灵的颜色
     c.hub = d.sample ? 'sample' : hubKey(c);
     S.courses[c.id] = c;
     return c;
@@ -133,6 +137,30 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
   const checkChoice = (q, choice) => {
     if (!Number.isInteger(choice) || choice < 0 || choice >= q.options.length) fail('INPUT', '请选择一个答案');
   };
+
+  // ---------- 小优助手 ----------
+  const IDEAS = ['我接下来该学什么？', '我哪些地方还没掌握？', '怎么得到一棵树？'];
+  const weak = uid => [...new Set(Object.values(S.wrong).filter(w => w.uid === uid && !w.cleared).map(w => w.topic))];
+  // 不需要 AI 的问题直接用数据回答，省额度，也更准
+  const known = (uid, q, loose) => {
+    const w = weak(uid), mine = Object.values(S.courses).filter(c => c.uid === uid), is = (t, re) => q === t || (loose && re.test(q));
+    if (is(IDEAS[1], /错题|掌握|薄弱/)) return w.length ? { a: `错题本里还有这些知识点：${w.slice(0, 6).join('、')}。答对一次就会移出。`, go: { to: 'wrong', label: '去复习错题' } } : { a: '错题本是空的。做完小测，答错的题会自动放进去。' };
+    if (is(IDEAS[0], /接下来|下一步|学什么/)) {
+      if (w.length) return { a: `先把错题里的「${w[0]}」补上，再学新的一节。`, go: { to: 'wrong', label: '去复习错题' } };
+      for (const c of mine) for (const l of lessonsOf(c.id)) if (!l.quiz?.length || l.quiz.some(x => !x.done)) return { a: `「${c.name}」第 ${l.no} 节「${l.title}」的小测还没做完，从这里继续吧。`, go: { to: `lesson-${l.id}`, label: '继续学' } };
+      return { a: mine.length ? '现有的课都学完了，可以上传下一节课的课件。' : '先加入一门课，再上传第一节课的课件。', go: { to: 'home', label: '去看课程' } };
+    }
+    if (is(IDEAS[2], /树|计时/)) return { a: '点右上角的「计时」，学满 25 分钟就长出一棵树。回答同学的问题，对方点「有帮助」后，你会得到一棵小树苗。', go: { to: 'forest', label: '看我的树林' } };
+    if (loose) {
+      if (/匿名|论坛|同学/.test(q)) return { a: '进入一门课，点「课程论坛」就能提问，默认匿名。同学看不到你是谁，网站后台有记录，用来处理举报。' };
+      if (/上传|课件|pdf|ppt/i.test(q)) return { a: '进入一门课，把 PDF 或 PPTX 拖到上传框里就行。扫描版课件暂时读不了。' };
+      const f = SAMPLE.faq.find(x => x.q === q) || (/什么是过拟合/.test(q) ? { a: `${SAMPLE.points[0].body}\n\n记住：${SAMPLE.points[0].key}` } : /过拟合/.test(q) ? SAMPLE.faq[0] : /验证集|测试集/.test(q) ? SAMPLE.faq[1] : /折/.test(q) ? SAMPLE.faq[2] : null);
+      if (f) return { a: f.a };
+      return { a: '这个问题要接上 AI 我才能回答。现在我只会回答关于这个网站和示例课的问题，接入方法写在 README 里。' };
+    }
+    return null;
+  };
+  const elfView = uid => ({ list: (S.elf[uid] || []).map(({ q, a, go }) => ({ q, a, go })), ideas: IDEAS });
 
   // ---------- 对外动作 ----------
   const open = {
@@ -166,7 +194,7 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
       gone(S.tokens, id => id === uid);
       S.reports = S.reports.filter(r => r.by !== uid);
       for (const u of Object.values(S.users)) u.blocks = u.blocks.filter(b => b.uid !== uid);
-      delete S.timers[uid]; delete S.usage[uid]; delete S.users[uid];
+      delete S.timers[uid]; delete S.usage[uid]; delete S.elf[uid]; delete S.users[uid];
       return {};
     },
 
@@ -271,6 +299,20 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
       q.reported = String(why || '题目有误').slice(0, 200);
       delete S.wrong[`${l.id}:${q.id}`]; // 报错的题不算进错题本
       return lessonView(l);
+    },
+
+    'elf.get'(uid) { return elfView(uid); },
+    'elf.clear'(uid) { delete S.elf[uid]; return elfView(uid); },
+    async 'elf.ask'(uid, { q, lid, page }) {
+      const question = text(q, 1000, '问题');
+      let r = known(uid, question, !ai);
+      if (!r) {
+        const l = lid && Object.hasOwn(S.lessons, lid) && S.lessons[lid].uid === uid ? S.lessons[lid] : null;
+        const courses = Object.values(S.courses).filter(c => c.uid === uid).map(c => ({ 课程: c.name, 考试: c.exam, 课: lessonsOf(c.id).map(x => x.title) }));
+        r = await useAI(uid).helper({ question, lesson: l, page: l && Number.isInteger(page) ? page : null, courses, weak: weak(uid).slice(0, 12), history: (S.elf[uid] || []).slice(-5) });
+      }
+      (S.elf[uid] ||= []).push({ q: question, a: r.a, go: r.go || null }); if (S.elf[uid].length > 30) S.elf[uid].shift();
+      return elfView(uid);
     },
 
     'wrong.list'(uid, { cid } = {}) {

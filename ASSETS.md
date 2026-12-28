@@ -1,0 +1,17 @@
+# 素材来源
+
+| 内容 | 来源 | 许可 |
+|---|---|---|
+| 山谷、草、天空 | `public/scene.mjs` 里的代码实时生成 | 本项目原创 |
+| 花、树、小精灵（小U、小优） | `public/paint.mjs` 里的代码画出 | 本项目原创 |
+| 示例课、故事、题目 | 为本项目撰写 | 本项目原创 |
+| three.js（3D 引擎） | threejs.org | MIT，可免费商用 |
+| PDF.js（读 PDF） | Mozilla | Apache 2.0，可免费商用 |
+| fflate（读 PPTX） | 101arrowz | MIT，可免费商用 |
+| 得意黑 Smiley Sans（标题字体） | atelierAnchor | SIL OFL 1.1，可免费商用，不能单独出售字体 |
+
+许可证文件在 `public/vendor/`，分发时要一起保留。
+
+界面的「滚动漫步」和「浮动面板」参考了 walk-with-zilin.vercel.app 与 squarespace.com 的交互方式，没有使用它们的图片、文字或代码。
+
+原创部分由 AI 按项目作者的要求写成。交课程作业时，请按学校规定说明 AI 的使用。

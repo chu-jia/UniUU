@@ -76,6 +76,16 @@ export function createAI(env, fetchFn = fetch) {
 输出：{"text":"回答，纯文字，可分段","pages":[回答依据的页码，没有就留空数组]}`,
     j => { const t = str(j.text, 6000); return t ? { text: t, pages: [...new Set((j.pages || []).filter(n => inRange(n, l)))].slice(0, 5) } : null; }, image),
 
+    // 右下角的小优助手
+    helper: ({ question, lesson, page, courses, weak, history }) => ask(`你是学习网站 UniUU 的小精灵助手「小优」，说话亲切、简短，像一个懂行的学长学姐。
+网站功能：每节课有讲解、提问（可拍照）、故事和小测；错题本；课程论坛（可匿名）；计时满 25 分钟得一棵树；帮助同学得小树苗。
+这位同学的课程：${JSON.stringify(courses)}\n还没掌握的知识点：${JSON.stringify(weak)}
+${lesson ? `正在看的课件「${lesson.title}」${page ? `第 ${page} 页` : ''}：\n${slides(lesson)}\n` : ''}最近的对话：${JSON.stringify(history.map(m => ({ 问: m.q, 答: m.a })))}
+同学说：${JSON.stringify(question)}
+任务：用同学使用的语言回答，一般不超过 150 字。这里可以用课件以外的通用知识，但要说明「课件没有写」；不确定就直说。如果像是正在考试或要你代写作业，只给思路，不给成品。如果同学提到伤害自己或处境危险，先认真关心，并建议马上联系身边的人或当地紧急电话。
+输出：{"text":"回答，纯文字","go":"wrong、forest、home 之一，只在确实有用时填，否则为 null"}`,
+    j => { const a = str(j.text, 3000); const go = { wrong: '去复习错题', forest: '看我的树林', home: '去看课程' }[j.go]; return a ? { a, go: go ? { to: j.go, label: go } : null } : null; }),
+
     // 第二步：按知识点出题，附解析
     quiz: async (l, c, avoid) => ask(`课件标题：${l.title}\n\n${slides(l)}\n\n知识点：${JSON.stringify(l.points.map(p => ({ 知识点: p.title, 页: p.page })))}
 不要重复这些题：${JSON.stringify(avoid.slice(-20))}

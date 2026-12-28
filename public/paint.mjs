@@ -65,3 +65,34 @@ export function treeIcon(canvas, seed, progress = 1, ghost = false) {
   if (ghost) put(1, .22);
   put(progress, 1);
 }
+
+// ---------- 小精灵「小U」：身体是一个 U，两只圆耳朵 ----------
+export const ELF_COLORS = [['#e0578c', '#ff9fc0', '#ffe0ea'], ['#2f8f78', '#7fdcb8', '#dcfbea'], ['#4a5fd0', '#97a9ff', '#e2e7ff'], ['#d07a1e', '#ffc25c', '#fff0c4'], ['#7a4fc4', '#bd9bff', '#eee2ff'], ['#c4503d', '#ff9a83', '#ffe2d8']];
+const HELPER = ['#c78a1b', '#ffd766', '#fff6d2'];
+const bodies = new Map();
+// 画布约定 256×300，脚底在 y=292。颜色编号 -1 是戴眼镜的助手。
+function elfBody(color) {
+  if (bodies.has(color)) return bodies.get(color);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 300;
+  const x = c.getContext('2d'), r = rng(color * 31 + 77), [lo, mid, hi] = (color < 0 ? HELPER : ELF_COLORS[color % 6]).map(hex);
+  for (const fx of [96, 160]) for (let i = 0; i < 16; i++) dab(x, fx - 14, 276 + r() * 10, 30, 9, (r() - .5) * .3, mix(lo, mid, r() * .5), r);
+  const fur = (cx, cy, rx, ry, n) => { for (let i = 0; i < n; i++) { const a = r() * 6.28, d = Math.sqrt(r()), px = cx + Math.cos(a) * d * rx, py = cy + Math.sin(a) * d * ry, lit = Math.max(0, Math.min(1, .62 - (py - cy) / ry * .42 - (px - cx) / rx * .24)); dab(x, px, py, 15 + r() * 9, 11, a + (r() - .5) * .8, lit < .5 ? mix(lo, mid, lit * 2) : mix(mid, hi, (lit - .5) * 1.5), r, 2); } };
+  for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { const t = i / 8; fur(128 + s * (62 - t * 8), 176 - t * 118, 27 - t * 3, 26, 26); }
+  fur(128, 212, 82, 62, 330); fur(128, 226, 46, 34, 70);
+  bodies.set(color, c); return c;
+}
+// mood：open 睁眼、shut 眨眼、glad 开心。gx、gy 是目光方向（-1 到 1）
+export function paintElf(ctx, color, mood = 'open', gx = 0, gy = 0) {
+  ctx.drawImage(elfBody(color), 0, 0);
+  const dark = '#2a2238', y = 208 + gy * 5, dx = gx * 7;
+  ctx.fillStyle = 'rgba(255,95,130,.42)'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(128 + s * 54 + dx * .5, 232, 13, 8, 0, 0, 7); ctx.fill(); }
+  ctx.lineCap = 'round'; ctx.strokeStyle = dark; ctx.lineWidth = 6;
+  for (const s of [-1, 1]) {
+    const ex = 128 + s * 31 + dx; ctx.beginPath();
+    if (mood === 'open') { ctx.fillStyle = dark; ctx.ellipse(ex, y, 10.5, 14, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex - 3 + gx * 3, y - 5 + gy * 3, 4.4, 0, 7); ctx.fill(); }
+    else if (mood === 'glad') { ctx.arc(ex, y + 6, 10, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); } else { ctx.moveTo(ex - 9, y + 3); ctx.lineTo(ex + 9, y + 3); ctx.stroke(); }
+  }
+  ctx.lineWidth = 5; ctx.beginPath();
+  if (mood === 'glad') { ctx.fillStyle = '#8c2f4a'; ctx.arc(128 + dx, 231, 11, 0, Math.PI); ctx.fill(); } else { ctx.arc(128 + dx, 227, 8, .25, Math.PI - .25); ctx.stroke(); }
+  if (color < 0) { ctx.strokeStyle = '#3b2d6b'; ctx.lineWidth = 5; for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(128 + s * 31 + dx * .7, 208, 23, 0, 7); ctx.stroke(); } ctx.beginPath(); ctx.moveTo(120 + dx * .7, 206); ctx.quadraticCurveTo(128 + dx * .7, 201, 136 + dx * .7, 206); ctx.stroke(); }
+}

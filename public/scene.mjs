@@ -1,6 +1,6 @@
 // UniUU 的山谷：草、花、树、天空。整个网站只有这一个场景，页面切换时镜头在里面移动。
 import * as T from './vendor/three.module.min.js';
-import { FLOWERS, paintTree, rng, hash, kindOf } from './paint.mjs';
+import { FLOWERS, paintTree, paintElf, rng, hash, kindOf } from './paint.mjs';
 
 T.ColorManagement.enabled = false;
 
@@ -113,6 +113,7 @@ export function createScene(canvas, { calm = false } = {}) {
   { const r = rng(21); let i = 0;
     while (i < fixed) {
       const z = 14 - r() * 250, near = r() < .5, s = r() < .5 ? -1 : 1, d = near ? 1.1 + r() * r() * 3.2 : 3 + r() * 17, x = pathX(z) + s * d;
+      if (z < HOME_Z - .5 && z > HOME_Z - 10.5 && d < 8 && r() < .8) continue; // 给小精灵留出站的地方
       const patch = Math.sin(x * .5) * Math.cos(z * .4); if (!near && patch < -.1) continue;
       const kind = r() < .16 ? 6 : near ? [0, 2, 4, 1, 5, 0][r() * 6 | 0] : [3, 1, 0, 5, 2, 4, 3][Math.floor((patch + 1) * 2.6 + r() * 1.7) % 7];
       flowers.set(i++, x, height(x, z) - .06, z, (kind === 3 ? .62 : .4) * (.65 + r() * .75), kind, r() < .5 ? -1 : 1, -9, 2);
@@ -137,6 +138,50 @@ export function createScene(canvas, { calm = false } = {}) {
     sprouts.done(ns);
   };
 
+  // ---------- 小精灵：每门课一只，平时在草丛里蹦，集合时站成一排 ----------
+  const elfTex = [], elfGeo = new T.PlaneGeometry(1, 1.172, 1, 1); elfGeo.translate(0, .586, 0);
+  const texOf = c => elfTex[c] ||= (() => { const k = document.createElement('canvas'); k.width = 768; k.height = 300; const x = k.getContext('2d'); ['open', 'shut', 'glad'].forEach((m, i) => { x.save(); x.translate(i * 256, 0); paintElf(x, c, m); x.restore(); }); const t = new T.CanvasTexture(k); t.colorSpace = T.NoColorSpace; t.anisotropy = 4; return t; })();
+  const elves = new Map(); let band = [], lined = false, onElves = null, elfHot = -1;
+  const wander = e => { e.tx = pathX(e.z) + (Math.random() - .5) * 8; e.tz = HOME_Z - 7.5 - Math.random() * 8; };
+  const setElves = (list, fn) => {
+    for (const e of elves.values()) e.m.visible = false; band = []; onElves = fn || null; elfHot = -1;
+    for (const { id, color } of list || []) {
+      let e = elves.get(id);
+      if (!e) { const u = { uTex: { value: texOf(color) }, uAt: { value: new T.Vector3() }, uSq: { value: new T.Vector2(1, 1) }, uLean: { value: 0 }, uFrame: { value: 0 } };
+        const m = add(elfGeo, mat({ alphaToCoverage: true, side: T.DoubleSide, uniforms: u,
+          vertexShader: `uniform vec3 uAt; uniform vec2 uSq; uniform float uLean,uFrame; varying vec2 v; varying float k; ${GROUND} void main(){ vec2 d=normalize(cameraPosition.xz-uAt.xz); vec2 s=vec2(d.y,-d.x); vec3 w=uAt; w.xz+=s*(position.x*uSq.x+uLean*position.y); w.y+=position.y*uSq.y; v=vec2((uv.x+uFrame)/3.,uv.y); k=length(w-cameraPosition); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
+          fragmentShader: `uniform sampler2D uTex; uniform vec3 uTint; varying vec2 v; varying float k; ${GROUND} void main(){ vec4 t=texture2D(uTex,v); float a=(t.a-.45)/max(fwidth(t.a),.0001)+.5; if(a<.05) discard; vec3 c=t.rgb/max(t.a,.3); c=mix(c*uTint,c*.92,uNight*.8); gl_FragColor=vec4(fogged(c,k*.5),clamp(a,0.,1.)); }` }));
+        e = { id, m, u, x: 0, z: HOME_Z - 8 - Math.random() * 7, t: 1, wait: Math.random(), next: 2 + Math.random() * 3, lean: 0, land: 9 }; e.x = pathX(e.z) + (Math.random() - .5) * 7; e.fx = e.nx = e.x; e.fz = e.nz = e.z; wander(e); elves.set(id, e); }
+      e.m.visible = true; band.push(e);
+    }
+    line(lined || calm);
+  };
+  const line = on => {
+    lined = on; const n = band.length, D = 10, half = Math.tan(cam.fov * Math.PI / 360) * D * cam.aspect, per = Math.max(2, Math.min(n || 1, Math.floor((half * 2 - .4) / (cam.aspect < 1 ? 1.62 : 1.9))));
+    band.forEach((e, i) => { if (!on) { e.rise = 0; e.wait = Math.random() * .8; return wander(e); } const row = i / per | 0, cnt = Math.min(per, n - row * per), z = HOME_Z + 1.5 - D; e.tz = z; e.rise = row * 2.3; e.tx = pathX(HOME_Z - 9) + (i % per - (cnt - 1) / 2) * Math.min(2.7, half * 1.94 / per); e.wait = i * .05; });
+    if (calm) band.forEach(e => { e.x = e.nx = e.fx = e.tx; e.z = e.nz = e.fz = e.tz; e.t = 1; });
+  };
+  const moveElves = dt => {
+    if (!band.length) return; const p = new T.Vector3(), out = [];
+    band.forEach((e, i) => {
+      const hot = i === elfHot, dx = e.tx - e.x, dz = e.tz - e.z, far = Math.hypot(dx, dz);
+      if (e.t < 1) { e.t = Math.min(1, e.t + dt * (lined ? 3.6 : 2.3)); e.x = e.fx + (e.nx - e.fx) * e.t; e.z = e.fz + (e.nz - e.fz) * e.t; if (e.t === 1) e.land = 0; }
+      else if ((e.wait -= dt) <= 0) {
+        if (far > .06 || hot || !lined) { if (far < .3 && !lined) { wander(e); e.wait = .5 + Math.random() * 1.9; if (Math.random() < .5) return hop(e, e.x, e.z); } else { const s = Math.min(1, (lined ? 1.25 : .72) / Math.max(far, .001)); hop(e, e.x + dx * s, e.z + dz * s); e.wait = lined ? .02 : Math.random() < .22 ? .7 + Math.random() : .06; } }
+        else { e.wait = 1.4 + Math.random() * 3.5; if (Math.random() < .4) hop(e, e.x, e.z); }
+      }
+      e.land += dt; e.next -= dt; if (e.next < -.13) e.next = 2 + Math.random() * 4;
+      const air = Math.sin(Math.PI * e.t), sq = e.t < 1 ? 1 + air * .13 : 1 - .2 * Math.exp(-e.land * 9) * Math.cos(e.land * 22) + Math.sin(U.uTime.value * 2.4 + i) * .014;
+      e.lean += ((e.t < 1 ? (e.nx - e.fx) * .14 : 0) - e.lean) * Math.min(1, dt * 9);
+      e.up = (e.up || 0) + ((e.rise || 0) - (e.up || 0)) * (calm ? 1 : Math.min(1, dt * 3));
+      const S = 1.28; e.u.uAt.value.set(e.x, height(e.x, e.z) + e.up + (e.up > .3 ? Math.sin(U.uTime.value * 1.6 + i) * .07 : 0) + air * (hot ? .85 : .55) - .03, e.z); e.u.uSq.value.set(S * (2 - sq), S * sq); e.u.uLean.value = e.lean; e.u.uFrame.value = hot || (lined && far < .1 && e.land < .5) ? 2 : e.next < 0 ? 1 : 0;
+    });
+    let best = -1, bd = 1e9;
+    band.forEach((e, i) => { const a = e.u.uAt.value; p.set(a.x, a.y + .62, a.z); const d = p.distanceTo(cam.position); p.project(cam); const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H, s = H / (2 * Math.tan(cam.fov * Math.PI / 360) * d); out.push({ x, y: y - s * .82, cy: y, r: s * .72 }); if (ptr.on && Math.hypot(x - ptr.cx, y - ptr.cy) < s * .72 && d < bd) { bd = d; best = i; } });
+    if (best !== elfHot) { elfHot = best; if (best >= 0) band[best].wait = 0; } band.at = out; onElves?.(out, elfHot);
+  };
+  const hop = (e, x, z) => { e.fx = e.x; e.fz = e.z; e.nx = x; e.nz = z; e.t = 0; };
+
   // 萤火虫
   const F = small ? 90 : 240, fg = new T.BufferGeometry(); { const r = rng(3), p = new Float32Array(F * 3); for (let i = 0; i < p.length; i++) p[i] = r(); fg.setAttribute('position', new T.BufferAttribute(p, 3)); }
   const flies = new T.Points(fg, mat({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uPx: { value: ratio } },
@@ -146,7 +191,7 @@ export function createScene(canvas, { calm = false } = {}) {
   // ---------- 镜头 ----------
   const S = { walk: 0, time: 0, mode: 'walk', turn: 0, deep: 0 }, now = { z: 9, y: 3, time: 0, lift: 0, mx: 0, my: 0, turn: 0 }, ptr = { x: 0, y: 0, on: false };
   let W = 1, H = 1, on = true, raf = 0, last = 0, slow = 0, onHover = null, hot = -1;
-  const size = () => { W = innerWidth; H = innerHeight; gl.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 60 : 46; cam.updateProjectionMatrix(); };
+  const size = () => { W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight; gl.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 60 : 46; cam.updateProjectionMatrix(); };
   const ray = new T.Raycaster(), v2 = new T.Vector2(), hit = new T.Vector3();
   const pick = (cx, cy) => { v2.set(cx / W * 2 - 1, 1 - cy / H * 2); ray.setFromCamera(v2, cam); const { origin: o, direction: d } = ray.ray; for (let t = 1.5; t < 60; t += .12 + t * .012) { hit.copy(d).multiplyScalar(t).add(o); if (hit.y < height(hit.x, hit.z)) return hit; } return null; };
   const paintTime = t => { const i = Math.min(1, Math.floor(t)), k = Math.min(1, t - i), a = DAY[i], b = DAY[i + 1]; for (const [u, n] of [['uTop', 'top'], ['uFog', 'hor'], ['uRoot', 'root'], ['uTip', 'tip'], ['uSun', 'sun'], ['uPath', 'path'], ['uTint', 'tint']]) U[u].value.copy(a[n]).lerp(b[n], k); U.uNight.value = a.night + (b.night - a.night) * k; };
@@ -162,12 +207,12 @@ export function createScene(canvas, { calm = false } = {}) {
     cam.updateMatrixWorld(); U.uOff.value.set(Math.round(x), Math.round(z - 20));
     if (ptr.on) { const p = pick(ptr.cx, ptr.cy); if (p) U.uMouse.value.lerp(p, snap ? 1 : 1 - Math.exp(-dt * 11)); }
     if (S.mode !== 'walk' && ptr.on && onHover) { let best = -1, bd = 1e9; const p = new T.Vector3(); spots.forEach((s, i) => { p.set(s.x, s.y, s.z); const dist = p.distanceTo(cam.position); p.project(cam); const px = (p.x + 1) / 2 * W, py = (1 - p.y) / 2 * H, rad = s.w * .5 * H / dist * 1.1; if (p.z < 1 && Math.hypot(px - ptr.cx, py - ptr.cy) < rad && dist < bd) { bd = dist; best = i; } }); if (best !== hot) { hot = best; mine.m.material.uniforms.uHot.value = best; onHover(best, ptr); } }
-    gl.render(scene, cam);
+    moveElves(dt); gl.render(scene, cam);
   };
   const loop = t => { raf = requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (dt > .034) slow++; else slow = Math.max(0, slow - .5); if (slow > 50 && ratio > .7) { slow = 0; ratio *= .8; gl.setPixelRatio(ratio); if (ratio < 1) blade.instanceCount = Math.floor(blade.instanceCount * .75); size(); } frame(dt); };
   const run = () => { cancelAnimationFrame(raf); if (on && !document.hidden) { if (calm) frame(.016, true); else { last = performance.now(); raf = requestAnimationFrame(loop); } } };
   const poke = () => { if (calm && on) frame(.016, true); };
-  addEventListener('resize', () => { size(); poke(); }); document.addEventListener('visibilitychange', run);
+  addEventListener('resize', () => { size(); line(lined); poke(); }); document.addEventListener('visibilitychange', run);
   addEventListener('pointermove', e => { ptr.cx = e.clientX; ptr.cy = e.clientY; ptr.on = true; if (!calm) { ptr.x = e.clientX / W * 2 - 1; ptr.y = e.clientY / H * 2 - 1; } }, { passive: true });
   size(); run();
 
@@ -178,6 +223,7 @@ export function createScene(canvas, { calm = false } = {}) {
     // from：从第几棵开始播放长出来的动画，不填就直接显示
     forest(f, from = Infinity) { growForest(f, calm ? Infinity : from); poke(); }, deep(d) { S.deep = Math.max(0, Math.min(1, d)); poke(); return S.deep; },
     bloom(cx, cy, n = 5) { const p = pick(cx, cy); if (!p) return false; const { x, z } = p; for (let i = 0; i < n; i++) plant(x + (Math.random() - .5) * 1.7, z + (Math.random() - .5) * 1.7); poke(); return true; },
+    elves(list, fn) { setElves(list, fn); poke(); }, line(on) { line(on || calm); poke(); }, elfAt(x, y) { return (band.at || []).findIndex(p => Math.hypot(p.x - x, p.cy - y) < p.r); },
     hover(fn) { onHover = fn; }, show(v) { if (on === v) return; on = v; canvas.style.visibility = v ? '' : 'hidden'; run(); },
     snap() { frame(.016, true); }, state: now,
   };
