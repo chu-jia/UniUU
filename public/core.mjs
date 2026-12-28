@@ -35,7 +35,7 @@ const own = (map, id, uid, label) => {
 export function createCore({ state, save = () => {}, now = Date.now, ai = null, dailyLimit = 80 }) {
   const S = state;
 
-  S.elf ||= {}; // chats with the YouYou assistant
+  S.elf ||= {}; // chats with the UU assistant
   S.ratings ||= {}; // one rating per person, can be changed
 
   // ---------- Internal helpers ----------
@@ -146,7 +146,7 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
     if (!Number.isInteger(choice) || choice < 0 || choice >= q.options.length) fail('INPUT', 'Choose an answer');
   };
 
-  // ---------- YouYou assistant ----------
+  // ---------- UU assistant ----------
   const IDEAS = ['What should I study next?', 'What have I not mastered yet?', 'How do I get a tree?'];
   const weak = uid => [...new Set(Object.values(S.wrong).filter(w => w.uid === uid && !w.cleared).map(w => w.topic))];
   const about = (q, en, k) => en.test(q) || DE[k].test(q) || ZH[k].test(q);

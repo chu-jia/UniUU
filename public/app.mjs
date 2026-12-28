@@ -230,9 +230,9 @@ async function lesson(id) {
   const narrow = matchMedia('(max-width: 860px)');
   const jump = n => { if (narrow.matches) { view.tab = 'deck'; paint(); scrollTo(0, 0); } showPage(n); };
   const pg = n => h('button.pg', { onclick: () => jump(n), 'aria-label': L('Open slide {0}', n) }, L('Page {0}', n));
-  const askYou = () => h('button.askyou', { type: 'button', onclick: () => helper.ask(L('Explain page {0} in simple words.', view.page), { lid: id, page: view.page, slide: true }) }, youyou(), h('span', {}, 'Stuck on this page? Ask YouYou, your class assistant'));
+  const askYou = () => h('button.askyou', { type: 'button', onclick: () => helper.ask(L('Explain page {0} in simple words.', view.page), { lid: id, page: view.page, slide: true }) }, youyou(), h('span', {}, 'Stuck on this page? Ask UU, your class assistant'));
   const bar = toolbar(() => sheet), write = h('button.write', { type: 'button', 'aria-pressed': 'false', onclick: () => writing(!view.write) }, 'Write on slide');
-  // YouYou steps aside while someone writes, so it never covers the paper or the buttons
+  // UU steps aside while someone writes, so it never covers the paper or the buttons
   const clear = () => document.body.classList.toggle('inking', !!view.write || view.tab === 'notes' || (view.tab === 'deck' && narrow.matches));
   const writing = on => { view.write = on; clear(); slide.classList.toggle('writing', on); bar.hidden = !on; write.setAttribute('aria-pressed', String(on)); write.textContent = exact(on ? 'Done writing' : 'Write on slide'); };
   const deck = h('div.deck', {}, h('div.desk', {}, write, bar), slide, h('div.pager', {}, h('button', { onclick: () => showPage(view.page - 1) }, 'Previous'), count, h('button', { onclick: () => showPage(view.page + 1) }, 'Next')),

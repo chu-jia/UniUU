@@ -43,7 +43,7 @@ The free plan sleeps after 15 minutes without visitors, and **accounts, courses,
 | Write | Draw on the slides or on a notes board beside them with a stylus, finger or mouse: pen, highlighter, eraser, undo, one page of notes per slide. Saved on this device only |
 | Check | 5 quiz questions per lesson; mistakes sorted by topic, removed once answered correctly; faulty questions can be reported |
 | Classmates | People with the same university, course code and semester share a forum; questions carry their page number; anonymous posts, reports and blocking |
-| Sprites | One per course. They play in the grass; click one, or line them up and choose. They grow with your progress. YouYou in the bottom right answers questions any time |
+| Sprites | One per course. They play in the grass; click one, or line them up and choose. They grow with your progress. UU in the bottom right answers questions any time |
 | Forest | Optional timer, 1 tree per 25 minutes; an answer marked helpful earns a sapling; visit other forests, or keep yours private |
 
 The four stages of a sprite:
@@ -71,7 +71,7 @@ Not built yet: comics, online course recommendations, mock exams, flashcards, re
 | `public/splat.mjs` | Gaussian splatting renderer: projection, sorting, wind and mouse |
 | `public/flora.mjs` | Builds every flower and tree out of Gaussians |
 | `public/paint.mjs` | Paints the small trees in buttons and dialogs |
-| `public/elf.mjs` | The YouYou assistant and the sprite images |
+| `public/elf.mjs` | The UU assistant and the sprite images |
 | `public/menu.mjs` | Logo menu: language, contact, help, rating. Change the address in `CONTACT` |
 | `public/i18n.mjs` | Language switching |
 | `public/locales/` | German and Chinese text. The English original is on the left, the translation on the right |
@@ -80,7 +80,7 @@ Not built yet: comics, online course recommendations, mock exams, flashcards, re
 | `public/board.mjs` | Handwriting on slides and the notes board |
 | `public/files.mjs` | Reads PDF, PPTX and photos |
 | `public/sample.mjs` | The sample course |
-| `public/img/` | Sprites, YouYou and the logo (one coloured layer, one lettering layer) |
+| `public/img/` | Sprites, UU and the logo (one coloured layer, one lettering layer) |
 | `server/ai.mjs` | All AI prompts and calls; change the model here only |
 | `server/index.mjs` | The server |
 

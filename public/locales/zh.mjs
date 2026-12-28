@@ -1,6 +1,6 @@
 // Chinese. Left: the English text used in the code. Right: the translation. Edit the right side only.
 export const NAME = '中文', CODE = 'zh-CN', TITLE = 'UniUU 有你优优';
-// Words that let YouYou recognise a question without AI
+// Words that let UU recognise a question without AI
 export const HINTS = {
   mistakes: /错题|掌握|薄弱/, next: /接下来|下一步|学什么/, tree: /树|计时/, forum: /匿名|论坛|同学/, upload: /上传|课件/,
   whatOverfit: /什么是过拟合/, overfit: /过拟合/, sets: /验证集|测试集/, folds: /折/,
@@ -304,16 +304,16 @@ export const WORDS = {
   'Classmates': '同学',
   'Page sections': '首页各部分',
   'Ask me anything': '问我什么都行',
-  'Ask YouYou': '问小优',
-  'YouYou assistant': '小优助手',
-  'YouYou': '小优',
+  'Ask UU': '问小优',
+  'UU assistant': '小优助手',
+  'UU': '小优',
   'Clear': '清空',
   'Hide': '收起',
-  'AI is not connected in the preview, so YouYou only answers questions about this site and the sample course.': '预览版没有接 AI，小优只会回答关于这个网站和示例课的问题。',
-  'YouYou uses AI and can be wrong. Check anything important against your slides.': '小优用的是 AI，可能会说错，重要内容请对照课件。',
-  'YouYou assistant, ask any time': '小优助手，随时提问',
-  'Hi, I’m YouYou. Ask me about anything unclear in class, or what to study next.': '你好，我是小优。课上没懂的、不知道下一步学什么的，都可以问我。',
-  'YouYou is thinking': '小优正在想',
+  'AI is not connected in the preview, so UU only answers questions about this site and the sample course.': '预览版没有接 AI，小优只会回答关于这个网站和示例课的问题。',
+  'UU uses AI and can be wrong. Check anything important against your slides.': '小优用的是 AI，可能会说错，重要内容请对照课件。',
+  'UU assistant, ask any time': '小优助手，随时提问',
+  'Hi, I’m UU. Ask me about anything unclear in class, or what to study next.': '你好，我是小优。课上没懂的、不知道下一步学什么的，都可以问我。',
+  'UU is thinking': '小优正在想',
   'What should I study next?': '我接下来该学什么？',
   'What have I not mastered yet?': '我哪些地方还没掌握？',
   'How do I get a tree?': '怎么得到一棵树？',
@@ -535,6 +535,6 @@ export const WORDS = {
   'Twenty-five minutes. I will wait here.': '25 分钟，我在这里等你。',
   'Pick a nickname and we can start talking.': '取个昵称，我们就可以聊天啦。',
   'Explain page {0} in simple words.': '用简单的话讲讲第 {0} 页。',
-  'Stuck on this page? Ask YouYou, your class assistant': '这一页没懂，问问课堂助手小优',
+  'Stuck on this page? Ask UU, your class assistant': '这一页没懂，问问课堂助手小优',
   'I have no explanation for this page yet. Once AI is connected, I can explain any page.': '这一页我还没有讲解。接上 AI 以后，每一页我都能讲。',
 };

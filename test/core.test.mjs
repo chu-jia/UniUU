@@ -118,7 +118,7 @@ test('AI: format for compatible services', async () => {
   assert.equal(r.text, 'Good'); assert.equal(got[0], 'https://x/v1/chat/completions'); assert.equal(got[1].model, 'm');
 });
 
-test('YouYou: common questions use data, the rest goes to AI, and other people\'s slides never leak in', async () => {
+test('UU: common questions use data, the rest goes to AI, and other people\'s slides never leak in', async () => {
   let got; const ai = { helper: async x => { got = x; return { a: 'Sure', go: null }; } };
   const { call, state } = setup(ai); const [a, b] = [await join(call, 'A'), await join(call, 'B')];
   const ca = await call(a, 'course.create', cd), l = await call(a, 'lesson.add', { cid: ca.id, title: 'One', pages });
@@ -129,7 +129,7 @@ test('YouYou: common questions use data, the rest goes to AI, and other people\'
   const plain = setup(); const c = await join(plain.call, 'C'); assert.match((await plain.call(c, 'elf.ask', { q: 'What is quantum mechanics' })).list[0].a, /need AI/);
 });
 
-test('YouYou: AI may only link to allowed pages', async () => {
+test('UU: AI may only link to allowed pages', async () => {
   const mk = go => createAI({ AI_BASE_URL: 'https://x', AI_API_KEY: 'k', AI_MODEL: 'm' }, async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ text: 'Good', go }) } }] })));
   const x = { question: 'q', lesson: null, page: null, courses: [], weak: [], history: [] };
   assert.equal((await mk('https://bad').helper(x)).go, null); assert.equal((await mk('wrong').helper(x)).go.to, 'wrong');
@@ -162,11 +162,11 @@ test('locales: same placeholders on both sides, and every language covers the sa
   const de = (await import('../public/locales/de.mjs')).WORDS, zh = (await import('../public/locales/zh.mjs')).WORDS;
   const marks = s => [...new Set(s.match(/\{\d/g) || [])].sort().join();
   for (const w of [de, zh]) for (const [k, v] of Object.entries(w)) assert.equal(marks(v), marks(k), k);
-  const same = new Set(['UniUU', 'YouYou', 'Timer', 'Baby', 'Quiz', 'Nickname', 'Semester', 'Start', 'Details (optional)', 'Underfitting', 'Overfitting', 'USI Università della Svizzera italiana']);
+  const same = new Set(['UniUU', 'UU', 'Timer', 'Baby', 'Quiz', 'Nickname', 'Semester', 'Start', 'Details (optional)', 'Underfitting', 'Overfitting', 'USI Università della Svizzera italiana']);
   assert.deepEqual(Object.keys(zh).filter(k => !(k in de) && !same.has(k) && !zh[k].startsWith(k) && !/^[\s{}\d,:]+$/.test(k)), []);
 });
 
-test('YouYou: explaining a page reuses an existing explanation, otherwise asks AI', async () => {
+test('UU: explaining a page reuses an existing explanation, otherwise asks AI', async () => {
   let got = 0; const ai = { helper: async x => { got++; assert.equal(x.page, 6); return { a: 'Sure', go: null }; } };
   const { call } = setup(ai); const a = await join(call, 'A'), lid = (await call(a, 'course.sample')).lessons[0].id;
   assert.match((await call(a, 'elf.ask', { q: 'Explain page 3', lid, page: 3, slide: true })).list[0].a, /Remember: /); assert.equal(got, 0);

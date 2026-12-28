@@ -16,7 +16,7 @@ const fill = (s, args) => s.replace(/\{(\d)(?:\|([^|}]*)\|([^}]*))?\}/g, (_, i, 
 export const exact = s => (typeof s === 'string' && Object.hasOwn(words, s) ? words[s] : s);
 // Sentences with numbers or names: L('Page {0}', n)
 export const L = (key, ...args) => fill(exact(key), args.map(exact));
-// Whole sentences from the server (errors, YouYou's fixed answers): try an exact match, then a pattern
+// Whole sentences from the server (errors, UU's fixed answers): try an exact match, then a pattern
 export function tr(s) {
   if (typeof s !== 'string' || Object.hasOwn(words, s)) return exact(s);
   shapes ||= Object.keys(words).filter(k => /\{\d\}/.test(k) && !/\{\d\|/.test(k) && k.replace(/\{\d\}|[^a-z]/gi, '').length > 5).sort((a, b) => b.length - a.length).map(k => [new RegExp('^' + k.split(/\{\d\}/).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([\\s\\S]+?)') + '$'), words[k], [...k.matchAll(/\{(\d)\}/g)].map(m => +m[1])]);

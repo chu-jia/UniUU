@@ -1,6 +1,6 @@
 // German. Left: the English text used in the code. Right: the translation. Edit the right side only.
 export const NAME = 'Deutsch', CODE = 'de', TITLE = 'UniUU';
-// Words that let YouYou recognise a question without AI
+// Words that let UU recognise a question without AI
 export const HINTS = {
   mistakes: /fehler|kann ich noch nicht|schwäche/i, next: /als nächstes|was soll ich lernen/i, tree: /baum|bäume|timer|setzling/i, forum: /anonym|forum|mitstudier/i, upload: /hochladen|folien|pdf|pptx?/i,
   whatOverfit: /was ist overfitting/i, overfit: /overfitting|überanpassung/i, sets: /validierungsdaten|testdaten/i, folds: /k-fach|kreuzvalidierung/i,
@@ -289,15 +289,15 @@ export const WORDS = {
   'Classmates': 'Kurs',
   'Page sections': 'Seitenabschnitte',
   'Ask me anything': 'Frag mich etwas',
-  'Ask YouYou': 'YouYou fragen',
-  'YouYou assistant': 'YouYou-Assistent',
+  'Ask UU': 'UU fragen',
+  'UU assistant': 'UU-Assistent',
   'Clear': 'Leeren',
   'Hide': 'Ausblenden',
-  'AI is not connected in the preview, so YouYou only answers questions about this site and the sample course.': 'In der Vorschau ist keine KI verbunden. YouYou beantwortet nur Fragen zu dieser Website und zum Beispielkurs.',
-  'YouYou uses AI and can be wrong. Check anything important against your slides.': 'YouYou nutzt KI und kann sich irren. Prüfe Wichtiges anhand deiner Folien.',
-  'YouYou assistant, ask any time': 'YouYou-Assistent, jederzeit fragen',
-  'Hi, I’m YouYou. Ask me about anything unclear in class, or what to study next.': 'Hi, ich bin YouYou. Frag mich, was in der Vorlesung unklar war oder was du als Nächstes lernen sollst.',
-  'YouYou is thinking': 'YouYou denkt nach',
+  'AI is not connected in the preview, so UU only answers questions about this site and the sample course.': 'In der Vorschau ist keine KI verbunden. UU beantwortet nur Fragen zu dieser Website und zum Beispielkurs.',
+  'UU uses AI and can be wrong. Check anything important against your slides.': 'UU nutzt KI und kann sich irren. Prüfe Wichtiges anhand deiner Folien.',
+  'UU assistant, ask any time': 'UU-Assistent, jederzeit fragen',
+  'Hi, I’m UU. Ask me about anything unclear in class, or what to study next.': 'Hi, ich bin UU. Frag mich, was in der Vorlesung unklar war oder was du als Nächstes lernen sollst.',
+  'UU is thinking': 'UU denkt nach',
   'What should I study next?': 'Was soll ich als Nächstes lernen?',
   'What have I not mastered yet?': 'Was kann ich noch nicht?',
   'How do I get a tree?': 'Wie bekomme ich einen Baum?',
@@ -498,6 +498,6 @@ export const WORDS = {
   'Twenty-five minutes. I will wait here.': 'Fünfundzwanzig Minuten. Ich warte hier.',
   'Pick a nickname and we can start talking.': 'Wähl einen Nicknamen, dann können wir reden.',
   'Explain page {0} in simple words.': 'Erkläre Seite {0} in einfachen Worten.',
-  'Stuck on this page? Ask YouYou, your class assistant': 'Seite nicht verstanden? Frag YouYou, deine Kurshilfe',
+  'Stuck on this page? Ask UU, your class assistant': 'Seite nicht verstanden? Frag UU, deine Kurshilfe',
   'I have no explanation for this page yet. Once AI is connected, I can explain any page.': 'Zu dieser Seite habe ich noch keine Erklärung. Sobald KI verbunden ist, kann ich jede Seite erklären.',
 };

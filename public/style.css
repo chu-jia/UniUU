@@ -276,7 +276,7 @@ dialog { background: linear-gradient(160deg, rgba(253, 251, 255, .93), rgba(240,
 @media (max-width: 860px) { .reading .tools button { width: 42px; } .reading .tools .ink { width: 34px; } .tools i { margin: 0 3px; } .tools { padding: 4px; } }
 @media (max-width: 860px) { .reading .tools button { width: 38px; } .reading .tools .ink { width: 32px; } .tools i { margin: 0 1px; } }
 
-/* YouYou on every page */
+/* UU on every page */
 .eg { position: absolute; z-index: 3; top: 18px; right: 26px; padding: 3px 14px; border-radius: 99px; background: rgba(28, 44, 92, .78); color: #fff; font: 600 13.5px/1.6 var(--cn); pointer-events: none; text-shadow: none; } .talk .eg { position: static; }
 .bubble { max-width: min(230px, 56vw); padding: 9px 16px; border-radius: 22px 20px 6px 22px; background: rgba(255, 255, 255, .86); color: var(--ink); font-size: 15px; line-height: 1.45; backdrop-filter: blur(16px); box-shadow: 0 0 26px 4px rgba(255, 255, 255, .16); }
 .buddy { opacity: 0; visibility: hidden; transition: opacity .4s, visibility .4s; z-index: 5; } .buddy.on { opacity: 1; visibility: visible; }
@@ -285,10 +285,14 @@ dialog { background: linear-gradient(160deg, rgba(253, 251, 255, .93), rgba(240,
 .slide { height: calc(100svh - 416px); }
 @media (max-width: 1000px) { .hero .mid { height: auto; min-height: 100svh; padding: 110px 0 120px; } .hero { min-height: 100svh; } .mid .mascot { position: static; width: min(210px, 46vw, 30svh); margin: 6px auto 0; } }
 @media (max-width: 860px) { .slide { height: 50svh; } .eg { top: 12px; right: 18px; } .bubble { font-size: 14px; padding: 7px 13px; } }
-/* On the landing page the line sits beside YouYou, low on the screen, and fades so it never hides the text */
+/* On the landing page the line sits beside UU, low on the screen, and fades so it never hides the text */
 .buddy { display: flex; align-items: center; gap: 4px; bottom: 14px; } .buddy.lifted { bottom: 84px; } .buddy .helper { width: 92px; height: 88px; } .bubble { border-radius: 22px 20px 20px 22px; transition: opacity .5s; } .bubble.hush { opacity: 0; } .buddy:hover .bubble { opacity: 1; }
 @media (max-width: 1000px) { .hero .mid { padding: 84px 0 104px; gap: 14px; } .mid .mascot { width: min(210px, 46vw, 25svh); } }
 @media (max-width: 860px) { .buddy, .buddy.lifted { bottom: 74px; right: 4px; } .buddy .helper { width: 60px; height: 58px; min-height: 0; } .buddy .bubble { display: none; } }
 .askyou .pals { width: 50px; height: 46px; flex: none; position: relative; } .askyou .pals .spirit { position: absolute; bottom: 0; width: 32px; } .askyou .pals .spirit:first-child { left: 0; } .askyou .pals .spirit:last-child { right: -2px; width: 27px; }
 @media (min-width: 861px) { .slide { height: calc(100svh - 432px); } }
 @media (max-width: 860px) { .askyou { min-height: 70px; } }
+/* Chat panel: room for the greeting and a slim scrollbar */
+.log { scrollbar-width: thin; scrollbar-color: rgba(70, 90, 140, .35) transparent; padding-right: 4px; } .helper-panel { max-height: min(620px, calc(100svh - 170px)); grid-template-rows: auto minmax(150px, 1fr) auto auto auto; } .helper-box.lifted .helper-panel { max-height: min(620px, calc(100svh - 250px)); }
+@media (max-height: 640px) { .helper-panel .soft { display: none; } .helper-panel .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .helper-panel .chips button { flex: none; } }
+@media (max-height: 640px) { .helper-panel { grid-template-rows: auto minmax(100px, 1fr) auto auto; } .helper-panel .chips { min-height: 40px; } }

@@ -70,9 +70,9 @@ export function landing(app, scene, form, langBtn, menu) {
   const walk = h('main.walk', {}, stops);
   const names = [['explain', 'Explain'], ['story', 'Stories'], ['grow', 'Sprites'], ['mates', 'Classmates'], ['forest', 'Forest'], ['begin', 'Start']];
   const nav = h('nav.pill', { 'aria-label': 'Page sections' }, names.map(([id, t]) => h('a', { href: '#' + id, onclick: e => { e.preventDefault(); document.getElementById(id).scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }); } }, t)));
-  // YouYou walks along: after the first screen it stands in the corner and says one line per stop
+  // UU walks along: after the first screen it stands in the corner and says one line per stop
   const tips = { explain: 'I read the slides with you, page by page.', story: 'Tell me what you like, and I will explain it that way.', grow: 'I was tiny once too. Keep learning!', mates: 'Nobody will know it was you who asked.', forest: 'Twenty-five minutes. I will wait here.', begin: 'Pick a nickname and we can start talking.' };
-  const line = h('p.bubble', { role: 'status' }), buddy = h('div.helper-box.buddy' + (demo ? '.lifted' : ''), {}, line, h('button.helper', { type: 'button', 'aria-label': 'YouYou', onclick: e => { burstAt(e.currentTarget); if (here !== 'begin') enter(); else document.getElementById('nick')?.focus(); } }, youyou()));
+  const line = h('p.bubble', { role: 'status' }), buddy = h('div.helper-box.buddy' + (demo ? '.lifted' : ''), {}, line, h('button.helper', { type: 'button', 'aria-label': 'UU', onclick: e => { burstAt(e.currentTarget); if (here !== 'begin') enter(); else document.getElementById('nick')?.focus(); } }, youyou()));
   app.replaceChildren(walk, nav, buddy);
   const home = glide(nav, 'a', a => a.classList.contains('on'));
 

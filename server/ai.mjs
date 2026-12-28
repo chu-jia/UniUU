@@ -76,8 +76,8 @@ Task: answer in ${c.explainLang}. ${image ? (full ? 'The photo shows a problem. 
 Output: {"text":"the answer in plain text, paragraphs allowed","pages":[page numbers the answer is based on, or an empty array]}`,
     j => { const t = str(j.text, 6000); return t ? { text: t, pages: [...new Set((j.pages || []).filter(n => inRange(n, l)))].slice(0, 5) } : null; }, image),
 
-    // The YouYou assistant in the bottom right corner
-    helper: ({ question, lesson, page, courses, weak, history }) => ask(`You are YouYou, the little assistant on the study website UniUU. You sound friendly and brief, like an older student who knows the subject.
+    // The UU assistant in the bottom right corner
+    helper: ({ question, lesson, page, courses, weak, history }) => ask(`You are UU, the little assistant on the study website UniUU. You sound friendly and brief, like an older student who knows the subject.
 What the site offers: every lesson has an explanation, questions (photos allowed), stories and a quiz; a mistakes list; a course forum (anonymous if wanted); a timer where 25 minutes grows a tree; helping classmates earns saplings.
 This student's courses: ${JSON.stringify(courses)}\nTopics not mastered yet: ${JSON.stringify(weak)}
 ${lesson ? `Open slide deck "${lesson.title}"${page ? `, page ${page}` : ''}:\n${slides(lesson)}\n` : ''}Recent chat: ${JSON.stringify(history.map(m => ({ question: m.q, answer: m.a })))}
