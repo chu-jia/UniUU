@@ -1,0 +1,13 @@
+{
+  "name": "uniuu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "UniUU 有你优优：从第一节课陪你到期末的学习网站",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "test": "node --test test/*.test.mjs",
+    "reports": "node server/reports.mjs"
+  }
+}

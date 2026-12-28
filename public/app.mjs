@@ -1,0 +1,345 @@
+import { api, connect, session, demo } from './api.mjs';
+import { drawTree, drawForest, fit, hash } from './trees.mjs';
+import { readSlides, readPhoto, openPdf, pdfStore } from './files.mjs';
+
+// ---------- 小工具 ----------
+const app = document.getElementById('app');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function h(tag, props = {}, ...kids) {
+  const [name, ...cls] = tag.split('.');
+  const el = document.createElement(name || 'div');
+  if (cls.length) el.className = cls.join(' ');
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k in el && !k.startsWith('aria') && k !== 'list' && k !== 'form') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat(9).filter(x => x !== null && x !== undefined && x !== false));
+  return el;
+}
+let toastTimer;
+const toast = m => { const t = document.getElementById('toast'); t.textContent = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.textContent = ''; }, 4200); };
+// 按钮工作时显示「正在…」，失败时把原因告诉用户
+const busy = (label, fn) => async e => {
+  e.preventDefault?.();
+  const b = e.submitter || e.currentTarget, old = [...b.childNodes];
+  if (b.disabled) return;
+  b.disabled = true; if (label) b.replaceChildren(label);
+  try { await fn(e); } catch (err) { onError(err); } finally { if (b.isConnected) { b.disabled = false; if (label) b.replaceChildren(...old); } }
+};
+const onError = err => { console.warn(err); if (err.code === 'AUTH') { session.clear(); me = null; route(); } else toast(err.message || '出错了，请再试一次。'); };
+const field = (label, props = {}, tag = 'input') => h('label', {}, label, h(tag, props));
+const values = f => Object.fromEntries(new FormData(f));
+const go = p => { if (location.hash === '#' + p) route(); else location.hash = p; };
+const when = t => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? '刚刚' : m < 60 ? `${m} 分钟前` : m < 1440 ? `${Math.floor(m / 60)} 小时前` : new Date(t).toLocaleDateString('zh-CN'); };
+
+function modal(title, build) {
+  const d = h('dialog', { onclose: () => d.remove() }), close = () => d.close();
+  d.append(h('div', {}, h('div.row.split', {}, h('h2', {}, title), h('button.quiet', { type: 'button', onclick: close }, '关闭')), build(close)));
+  document.body.append(d); d.showModal();
+}
+const confirmBox = (title, body, label, fn) => modal(title, close => h('div', {}, h('p', {}, body), h('p', {}, '\u00a0'), h('button.main', { onclick: busy('正在处理', async () => { await fn(); close(); }) }, label)));
+
+// ---------- 计时 ----------
+let me = null, tick = null, clock = { base: 0, at: 0, running: false, need: 1 };
+const elapsed = () => Math.min(clock.need, clock.base + (clock.running ? Date.now() - clock.at : 0));
+function setClock(t) {
+  clock = { base: t.ms, at: Date.now(), running: t.running, need: t.need };
+  me.trees = t.trees;
+  paintTimer();
+  clearInterval(tick);
+  if (t.running) tick = setInterval(() => { paintTimer(); if (elapsed() >= clock.need) { clearInterval(tick); api('timer.get').then(afterTimer).catch(onError); } }, 1000);
+}
+function afterTimer(t) { setClock(t); if (t.grew) grewBox(); }
+function paintTimer() {
+  const b = document.querySelector('.timer'); if (!b) return;
+  const ms = elapsed(), left = Math.ceil((clock.need - ms) / 1000);
+  b.classList.toggle('on', clock.running);
+  b.querySelector('.num').textContent = clock.running || ms > 0 ? `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}` : '计时';
+  b.setAttribute('aria-label', clock.running ? '暂停计时' : ms > 0 ? '继续计时' : '开始计时，学满 25 分钟得 1 棵树');
+  const { ctx } = fit(b.querySelector('canvas'));
+  const seed = hash(`${me.id}:t${me.trees}`);
+  drawTree(ctx, 17, 34, 42, seed, 1, 'tree', .38);
+  if (ms > 0) drawTree(ctx, 17, 34, 42, seed, ms / clock.need);
+}
+const toggleTimer = busy(null, async () => { const t = await api(clock.running ? 'timer.pause' : 'timer.start'); afterTimer(t); if (!t.grew) toast(t.running ? '开始计时，学满 25 分钟得 1 棵树。' : '已暂停，进度会保留。'); });
+function grewBox() {
+  modal('一棵树长成了', close => {
+    const c = h('canvas', { style: 'width:100%;height:260px', 'aria-hidden': 'true' });
+    requestAnimationFrame(() => { const { ctx, w } = fit(c); drawTree(ctx, w / 2, 255, 250, hash(`${me.id}:t${me.trees - 1}`)); });
+    return h('div', {}, c, h('p', {}, `你学满了 25 分钟，树林里现在有 ${me.trees} 棵树。还要继续学吗？`), h('p', {}, '\u00a0'), h('div.row', {},
+      h('button.main', { onclick: busy('正在开始', async () => { afterTimer(await api('timer.start')); close(); }) }, '再种一棵'),
+      h('button', { onclick: () => { close(); if (/^#?(home|forest)?$/.test(location.hash)) route(); } }, '休息一下')));
+  });
+}
+
+// ---------- 外壳 ----------
+function shell(current, body, wide) {
+  const link = (p, t, id) => h('a', { href: '#' + p, 'aria-current': current === id ? 'page' : null }, t);
+  app.replaceChildren(
+    demo ? h('div.demo', {}, '这是预览版：数据只存在你的浏览器里，没有接 AI。请用示例课体验完整流程。') : '',
+    h('header.top', {}, h('a.brand', { href: '#home' }, 'UniUU'),
+      h('nav', { 'aria-label': '主导航' }, link('home', '课程', 'home'), link('wrong', '错题本', 'wrong'), link('forest', '树林', 'forest'), link('me', '我', 'me')),
+      h('button.timer', { onclick: toggleTimer }, h('canvas', { 'aria-hidden': 'true' }), h('span.num', {}, '计时'))),
+    h(wide ? 'main.wide' : 'main', {}, body));
+  paintTimer();
+}
+
+function gate() {
+  const c = h('canvas', { 'aria-hidden': 'true' });
+  const f = h('form', { onsubmit: busy('正在进入', async e => {
+    const v = values(e.target);
+    session.set((await api('signup', { nick: v.nick, publicForest: v.see === 'all' })).token);
+    me = await api('me'); await api('course.sample'); setClock(me.timer); location.hash = 'home'; route();
+  }) },
+  field('昵称（同学会看到，不要用真名）', { name: 'nick', id: 'nick', required: true, maxLength: 16, autocomplete: 'off', placeholder: '例如：熬夜的小林' }),
+  field('谁能参观你的树林', { name: 'see', id: 'see' }, 'select'),
+  h('button.main', {}, '进入 UniUU'));
+  f.elements.see.append(h('option', { value: 'all' }, '所有人：只显示昵称和树的数量'), h('option', { value: 'me' }, '只有我自己'));
+  app.replaceChildren(h('div.gate', {}, h('div.sky', {}, c, h('div.brand', {}, 'UniUU')),
+    h('div.in', {}, h('h1', {}, h('span.nb', {}, '有你优优，'), h('span.nb', {}, '从第一节课'), h('span.nb', {}, '陪你到期末')), h('p', {}, '上传老师的课件，得到讲解和小测。听不懂就换个讲法，或者匿名问同课的同学。学习的时间，会长成一片树林。'), f, demo ? h('p.soft', {}, '这是预览版，数据只存在你的浏览器里。') : null)));
+  const paint = p => { const { ctx, w, h: H } = fit(c), s = Math.min(w * .9, H * .82); drawTree(ctx, w * .5, H * .99, s, 20261, p); };
+  const t0 = performance.now(), dur = 2600;
+  const step = t => { if (!c.isConnected) return; const k = Math.min(1, (t - t0) / dur); paint(1 - (1 - k) ** 2); if (k < 1) requestAnimationFrame(step); };
+  if (calm.matches) paint(1); else requestAnimationFrame(step);
+  redraw = () => paint(1);
+}
+
+// ---------- 课程 ----------
+async function home() {
+  const [cs, fresh] = await Promise.all([api('courses'), api('me')]);
+  me = fresh;
+  const c = h('canvas', { 'aria-hidden': 'true' });
+  shell('home', [
+    h('div.row.split', {}, h('h1', {}, `${me.nick}，今天学哪门课？`), h('button.main', { onclick: newCourse }, '加入一门课')),
+    h('div.courses', {}, cs.map(c => h('a.course', { href: '#course-' + c.id }, h('h2', {}, c.name), h('p.soft', {}, `${c.school}，${c.code}，${c.term}`),
+      h('p', {}, `${c.lessons.length} 节课${c.wrong ? `，${c.wrong} 道错题待复习` : ''}`), c.exam ? h('p.soft', {}, daysTo(c.exam)) : null))),
+    cs.length === 0 ? h('p', {}, '还没有课程。点「加入一门课」，填学校和课程码就能开始。') : null,
+    h('a.forest.mini', { href: '#forest', 'aria-label': `我的树林，${me.trees} 棵树，${me.saplings} 棵小树苗` }, c, h('div.sum', {}, h('p.t', {}, h('span.num', {}, me.trees), '棵树'), h('p.s', {}, h('span.num', {}, me.saplings), '棵小树苗')),
+      me.trees + me.saplings ? null : h('p.hint', {}, '按下右上角的「计时」，学满 25 分钟，这里就会长出第一棵树。')),
+  ]);
+  redraw = () => drawForest(c, me); redraw();
+}
+const daysTo = d => { const [y, m, day] = d.split('-').map(Number), n = Math.round((new Date(y, m - 1, day) - new Date().setHours(0, 0, 0, 0)) / 864e5); return n > 0 ? `离考试还有 ${n} 天` : n === 0 ? '今天考试' : '考试已结束'; };
+function newCourse() {
+  modal('加入一门课', close => {
+    const langs = name => { const s = h('select', { name, id: name }); s.append(...['中文', 'English', 'Deutsch', 'Français'].map(x => h('option', {}, x))); return s; };
+    return h('form', { onsubmit: busy('正在加入', async e => { const c = await api('course.create', values(e.target)); close(); go('course-' + c.id); }) },
+      field('课程名', { name: 'name', id: 'cname', required: true, maxLength: 40, placeholder: '例如：数据科学基础' }),
+      field('学校', { name: 'school', id: 'school', required: true, maxLength: 40, placeholder: '写全称，和同学保持一致' }),
+      h('div.two', {}, field('课程码', { name: 'code', id: 'code', required: true, maxLength: 24, placeholder: '课表上的编号' }), field('学期', { name: 'term', id: 'term', required: true, maxLength: 16, placeholder: '例如：2027 春' })),
+      h('p.soft', {}, '学校、课程码、学期都相同的人，会进入同一个论坛。'),
+      h('div.two', {}, h('label', {}, '用什么语言讲解', langs('explainLang')), h('label', {}, '用什么语言出题', langs('quizLang'))),
+      field('考试日期（可不填）', { name: 'exam', id: 'exam', type: 'date' }),
+      h('button.main', {}, '加入课程'));
+  });
+}
+async function course(id) {
+  const c = await api('course.get', { id });
+  const input = h('input', { type: 'file', accept: '.pdf,.pptx', hidden: true, onchange: () => input.files[0] && upload(input.files[0]) });
+  const status = h('p.soft', { role: 'status' }, '支持 PDF 和 PPTX。原文件留在你的设备上，只有文字会用来生成讲解。');
+  const pick = h('button.main', { onclick: () => input.click() }, '选择课件');
+  const upload = async file => {
+    pick.disabled = true;
+    try {
+      status.textContent = '正在读取课件';
+      const { pages, pdf } = await readSlides(file, (i, n) => { status.textContent = `正在读取第 ${i} 页，共 ${n} 页`; });
+      const l = await api('lesson.add', { cid: id, title: file.name.replace(/\.\w+$/, '').slice(0, 80), pages });
+      if (pdf) await pdfStore.put(l.id, pdf);
+      go('lesson-' + l.id);
+    } catch (e) { onError(e); status.textContent = e.message; } finally { pick.disabled = false; input.value = ''; }
+  };
+  const drop = h('div.drop', { ondragover: e => { e.preventDefault(); drop.classList.add('over'); }, ondragleave: () => drop.classList.remove('over'), ondrop: e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); } },
+    h('h2', {}, `上传第 ${(c.lessons.at(-1)?.no || 0) + 1} 节课的课件`), status, pick, input);
+  shell('home', [
+    h('div', {}, h('h1', {}, c.name), h('p.soft', {}, `${c.school}，${c.code}，${c.term}${c.exam ? `，${daysTo(c.exam)}` : ''}`)),
+    h('div.row', {}, h('a.btn', { href: '#forum-' + id }, c.sample ? '课程论坛' : `课程论坛（${c.classmates} 位同学）`), c.wrong ? h('a.btn', { href: '#wrong-' + id }, `先复习 ${c.wrong} 道错题`) : null),
+    c.lessons.length ? h('ol.path', {}, c.lessons.map(l => h('li' + (l.quizTotal && l.quizDone === l.quizTotal ? '.done' : ''), {}, h('span.n.num', {}, l.no),
+      h('a', { href: '#lesson-' + l.id }, h('h3', {}, l.title), h('p.soft', {}, `${l.pageCount} 页，${l.quizDone ? `小测做了 ${l.quizDone} 题，对 ${l.quizRight} 题` : l.explained ? '讲解已生成，小测还没做' : '还没开始'}`)),
+      h('div.row', {}, h('a.btn', { href: '#lesson-' + l.id }, l.quizDone ? '继续学' : '开始学'), c.sample ? null : h('button.quiet', { onclick: () => confirmBox('删除这节课？', '讲解、对话、小测和错题会一起删除，不能恢复。', '删除这节课', async () => { await api('lesson.delete', { id: l.id }); await pdfStore.del(l.id); route(); }) }, '删除'))))) : null,
+    drop,
+    h('div', {}, h('button.quiet', { onclick: () => confirmBox('退出这门课？', '这门课的课件、讲解和错题会删除，不能恢复。你在论坛发的内容会保留。', '退出课程', async () => { await api('course.delete', { id }); for (const l of c.lessons) await pdfStore.del(l.id); go('home'); }) }, '退出这门课')),
+  ]);
+}
+
+// ---------- 一节课 ----------
+const view = { id: null, page: 1, tab: 'explain', draft: '' };
+async function lesson(id) {
+  if (view.id !== id) Object.assign(view, { id, page: 1, tab: 'explain', draft: '', photo: null });
+  let l = await api('lesson.get', { id });
+  const file = await pdfStore.get(id);
+  let doc = null;
+  if (file) try { doc = await openPdf(file); } catch { /* 打不开就显示文字 */ }
+  if (view.id !== id) return;
+
+  const slide = h('div.slide', { tabIndex: 0, 'aria-label': '课件' }), count = h('span.num.soft', {});
+  let job = 0;
+  const showPage = async n => {
+    view.page = Math.max(1, Math.min(l.pages.length, n)); count.textContent = `${view.page} / ${l.pages.length}`;
+    const mine = ++job, textual = h('div.pre', {}, l.pages[view.page - 1].text || '这一页没有文字');
+    if (!doc) { slide.replaceChildren(textual); slide.scrollTop = 0; return; }
+    try {
+      const p = await doc.getPage(view.page), w = slide.clientWidth || 600, v = p.getViewport({ scale: 1 }), c = h('canvas');
+      const vp = p.getViewport({ scale: Math.min(3, w / v.width * Math.min(2, devicePixelRatio || 1)) });
+      c.width = vp.width; c.height = vp.height;
+      await p.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      if (mine === job) { slide.replaceChildren(c); slide.scrollTop = 0; }
+    } catch { if (mine === job) slide.replaceChildren(textual); }
+  };
+  const narrow = matchMedia('(max-width: 860px)');
+  const jump = n => { if (narrow.matches) { view.tab = 'deck'; paint(); scrollTo(0, 0); } showPage(n); };
+  const pg = n => h('button.pg', { onclick: () => jump(n), 'aria-label': `看课件第 ${n} 页` }, `第 ${n} 页`);
+  const deck = h('div.deck', {}, slide, h('div.pager', {}, h('button', { onclick: () => showPage(view.page - 1) }, '上一页'), count, h('button', { onclick: () => showPage(view.page + 1) }, '下一页')),
+    h('button.quiet', { onclick: () => askClassmates() }, '这一页没懂，问同课同学'));
+  const askClassmates = (title = '') => postBox(l.cid, { lesson: l.title, page: view.page, title });
+
+  const explain = () => {
+    if (!l.points) return [h('h2', {}, '先生成这节课的讲解'), h('p', {}, `会从 ${l.pages.length} 页课件里找出重点，每条都标出页码，大约需要半分钟。`),
+      h('div', {}, h('button.main', { onclick: busy('正在读课件', async () => { l = await api('lesson.explain', { id }); if (view.id === id) paint(); }) }, '生成讲解'))];
+    return [l.points.map((p, i) => h('section.point', {}, h('div.row.split', {}, h('h2', {}, p.title), pg(p.page)), h('p.pre', {}, p.body), h('p', {}, h('b', {}, '记住：'), p.key), h('p', {}, h('b', {}, '别搞错：'), p.trap),
+      h('div', {}, h('button', { onclick: () => storyBox(i) }, '没听懂，换成故事')), l.story?.point === p.title ? storyView() : null)),
+    h('p.soft', {}, l.sample ? '示例内容由人工编写。' : '讲解由 AI 生成，可能有错，请对照课件页码。')];
+  };
+  const storyView = () => h('div.keycard', { id: 'story' }, h('h3', {}, `用「${l.story.world}」来打比方`), h('p.pre', {}, l.story.story), h('h3', {}, '要点卡'), h('ul', {}, l.story.card.map(x => h('li', {}, x))), h('p', {}, h('b', {}, '别搞错：'), l.story.trap),
+    l.story.checked ? null : h('p.soft', {}, '故事可能没有讲到全部要点，请以要点卡为准。'), h('div', {}, h('button', { onclick: () => { view.tab = 'quiz'; paint(); } }, '做小测，看看懂了没有')));
+  const storyBox = i => modal('用什么来打比方？', close => {
+    const make = w => busy('正在写故事', async () => { l = await api('lesson.story', { id, point: i, world: w }); close(); if (view.id === id) { paint(); document.getElementById('story')?.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' }); } });
+    if (demo && l.sample) return h('div', {}, h('p', {}, '预览版只有一个写好的故事：用「做饭」讲过拟合。'), h('p', {}, '\u00a0'), h('button.main', { onclick: make('做饭') }, '看这个故事'));
+    return h('div.row', {}, ['做饭', '运动', '自然', '机器', '日常安排'].map(w => h('button', { onclick: make(w) }, w)));
+  });
+
+  const chat = () => {
+    const box = h('textarea', { id: 'ask', placeholder: '哪里没懂？可以直接问，也可以附一张题目照片。', value: view.draft, maxLength: 2000, 'aria-label': '你的问题', oninput: () => { view.draft = box.value; } });
+    const ph = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => { try { if (ph.files[0]) { view.photo = await readPhoto(ph.files[0]); paint(); } } catch (e) { onError(e); } } });
+    const send = (q, full) => busy('正在想', async () => {
+      const photo = view.photo;
+      l = await api('lesson.ask', { id, q, page: view.page, image: photo, full });
+      view.draft = ''; view.lastPhoto = photo && !full ? { data: photo, q } : null; view.photo = null; if (view.id === id) paint();
+    });
+    const last = l.chat.at(-1);
+    return [
+      l.chat.length === 0 && l.faq.length ? h('div.opts', {}, h('p.soft', {}, '可以先试试这几个问题：'), l.faq.map(q => h('button', { onclick: send(q) }, q))) : null,
+      l.chat.map(m => h('div.msg', {}, h('p.q.pre', {}, m.photo ? '（附照片）' : '', m.q), h('p.pre', {}, m.a), m.pages.length ? h('div.row', {}, h('span.soft', {}, '依据：'), m.pages.map(pg)) : null)),
+      last?.hint && view.lastPhoto ? h('div', {}, h('button', { onclick: e => { view.photo = view.lastPhoto.data; return send(view.lastPhoto.q, true)(e); } }, '我想过了，看完整答案')) : null,
+      last ? h('div', {}, h('button.quiet', { onclick: () => askClassmates(last.q.slice(0, 80)) }, '还是不懂，问同课同学')) : null,
+      h('form', { onsubmit: e => send(box.value)(e) }, box, view.photo ? h('div.row', {}, h('img', { src: view.photo, alt: '要提问的照片', style: 'max-height:110px;max-width:180px' }), h('button.quiet', { type: 'button', onclick: () => { view.photo = null; paint(); } }, '去掉照片')) : null,
+        h('div.row', {}, h('button.main', {}, '提问'), h('button', { type: 'button', onclick: () => ph.click() }, '拍照或选图'), ph), h('p.soft', {}, '附照片时会先给提示，你想过以后再看完整答案。')),
+    ];
+  };
+
+  const quiz = () => {
+    const make = again => busy('正在出题', async () => { l = await api('quiz.make', { id, again }); if (view.id === id) paint(); });
+    if (!l.quiz.length) return [h('h2', {}, '5 道小测，检查这节课'), h('p', {}, '题目根据这份课件生成，每题都标页码。做错的会进错题本。'), h('div', {}, h('button.main', { onclick: make(false) }, '开始小测'))];
+    const done = l.quiz.filter(q => q.done).length, right = l.quiz.filter(q => q.done && q.done.choice === q.done.answer).length;
+    return [
+      l.quiz.map((q, i) => h('section.question', {}, h('div.row.split', {}, h('span.soft', {}, `第 ${i + 1} 题，${q.level}`), pg(q.page)), h('h3.pre', {}, q.q),
+        choices(q, async k => { l = await api('quiz.answer', { id, qid: q.id, choice: k }); if (view.id === id) { const y = scrollY; paint(); scrollTo(0, y); } }),
+        q.done ? h('p.pre', {}, h('b', {}, q.done.choice === q.done.answer ? '答对了。' : '答错了，已放进错题本。'), q.done.why) : null,
+        q.reported ? h('p.soft', {}, '已报错，这题不计入错题本。') : h('div', {}, h('button.quiet', { onclick: () => reportQ(q) }, '这题有错')))),
+      done === l.quiz.length ? h('div.keycard', {}, h('h2', {}, `做完了，${l.quiz.length} 题对 ${right} 题`), h('p', {}, right === l.quiz.length ? '这节课掌握得很好。' : '错题会在下一节课前提醒你复习。'), h('div.row', {}, right < l.quiz.length ? h('a.btn', { href: '#wrong-' + l.cid }, '现在复习错题') : null, l.sample && demo ? null : h('button', { onclick: make(true) }, '再出 5 道'), h('a.btn', { href: '#course-' + l.cid }, '回到课程'))) : null,
+    ];
+  };
+  const reportQ = q => modal('这题哪里有错？', close => h('form', { onsubmit: busy('正在提交', async e => { l = await api('quiz.report', { id, qid: q.id, why: values(e.target).why }); close(); paint(); toast('已报错，这题不计入错题本。'); }) }, field('说明（可不填）', { name: 'why', maxLength: 200 }, 'textarea'), h('button.main', {}, '提交报错')));
+
+  const pane = h('div.pane', { role: 'tabpanel' }), tabs = h('div.tabs', { role: 'tablist' });
+  function paint() {
+    const t = view.tab === 'deck' && !narrow.matches ? 'explain' : view.tab;
+    tabs.replaceChildren(...[['deck', '课件'], ['explain', '讲解'], ['ask', '提问'], ['quiz', '小测']].map(([k, n]) => h('button' + (k === 'deck' ? '.deck-tab' : ''), { role: 'tab', 'aria-selected': String(t === k), onclick: () => { view.tab = k; paint(); if (k === 'deck') showPage(view.page); } }, n)));
+    deck.classList.toggle('off', t !== 'deck');
+    pane.replaceChildren(...(t === 'deck' ? [] : t === 'ask' ? chat() : t === 'quiz' ? quiz() : explain()).flat(9).filter(Boolean));
+  }
+  shell('home', [h('div', {}, h('a.soft', { href: '#course-' + l.cid }, '回到课程'), h('h2', {}, `第 ${l.no} 节　${l.title}`)), h('div.study', {}, deck, h('div', { style: 'grid-row:1;grid-column:-2' }, tabs, pane))], true);
+  paint(); showPage(view.page);
+  redraw = () => { paint(); showPage(view.page); };
+}
+const choices = (q, pick, state = q.done) => h('div.opts', {}, q.options.map((o, k) => h('button' + (state ? (k === state.answer ? '.right' : k === state.choice ? '.wrong' : '') : ''), { disabled: !!state, onclick: busy(null, () => pick(k)) }, o, state && k === state.answer ? '（正确答案）' : '')));
+
+// ---------- 错题本 ----------
+async function wrong(cid) {
+  const list = await api('wrong.list', { cid });
+  const groups = {}; for (const w of list) (groups[`${w.course}：${w.topic}`] ||= []).push(w);
+  const item = w => {
+    const box = h('section.question', {});
+    const draw = res => box.replaceChildren(...[h('div.row.split', {}, h('a.soft', { href: '#lesson-' + w.lid, onclick: () => { Object.assign(view, { id: w.lid, page: w.page, tab: 'explain', draft: '', photo: null }); } }, `第 ${w.lesson} 节，课件第 ${w.page} 页`), h('span.soft', {}, `错过 ${w.fails} 次`)), h('h3.pre', {}, w.q),
+      choices(w, async k => { const r = await api('wrong.answer', { key: w.key, choice: k }); if (!r.right) w.fails++; draw({ ...r, choice: k }); }, res),
+      res ? h('p.pre', {}, h('b', {}, res.right ? '答对了，已移出错题本。' : '还没掌握，留在错题本里。'), res.why) : null].filter(Boolean));
+    draw(null); return box;
+  };
+  shell('wrong', [h('h1', {}, '错题本'), list.length ? h('p', {}, `${list.length} 道题待复习，按知识点排好了。答对就会移出。`) : h('p', {}, '现在没有错题。做完小测，答错的题会出现在这里。'),
+    Object.entries(groups).map(([t, ws]) => h('div', {}, h('h2', {}, t), h('p', {}, ''), ws.map(item)))]);
+}
+
+// ---------- 论坛 ----------
+const byline = x => [x.forest ? h('a', { href: '#forest-' + x.forest }, x.name) : x.name, x.mine ? '（我）' : ''];
+function postBox(cid, from = {}) {
+  modal('问同课同学', close => h('form', { onsubmit: busy('正在发布', async e => {
+    const v = values(e.target);
+    const p = await api('forum.post', { cid, title: v.title, body: v.body, anon: !!v.anon, lesson: from.lesson, page: from.page });
+    close(); toast('问题已发布。'); go('post-' + p.id);
+  }) },
+  from.page ? h('p.soft', {}, `会附上位置：${from.lesson}，第 ${from.page} 页`) : null,
+  field('问题', { name: 'title', id: 'ptitle', required: true, maxLength: 80, value: from.title || '', placeholder: '一句话说清楚哪里不懂' }),
+  field('补充说明（可不填）', { name: 'body', id: 'pbody', maxLength: 3000 }, 'textarea'),
+  h('label.tick', {}, h('input', { type: 'checkbox', name: 'anon', id: 'panon', checked: true }), '匿名提问'),
+  h('p.soft', {}, '匿名时同学看不到你是谁。网站后台仍有记录，用来处理举报。'),
+  h('button.main', {}, '发布问题')));
+}
+async function forum(cid) {
+  const [c, ps] = await Promise.all([api('course.get', { id: cid }), api('forum.list', { cid })]);
+  shell('home', [h('div', {}, h('a.soft', { href: '#course-' + cid }, '回到课程'), h('div.row.split', {}, h('h1', {}, `${c.name}论坛`), h('button.main', { onclick: () => postBox(cid) }, '提一个问题'))),
+    ps.length ? h('ul.thread', {}, ps.map(p => h('li', {}, h('h3', {}, h('a', { href: '#post-' + p.id }, p.title)), h('p.soft', {}, byline(p), `，${when(p.at)}${p.page ? `，${p.lesson} 第 ${p.page} 页` : ''}`), h('p.soft', {}, p.replies ? `${p.replies} 个回答` : '还没有回答，来帮个忙吧', p.solved ? h('span.good', {}, '　已解决') : '')))) : h('p', {}, '还没有人提问。你可以问第一个问题，匿名也行。')]);
+}
+async function post(id) {
+  const p = await api('forum.get', { id });
+  const tools = (kind, x) => h('div.row', {}, x.mine ? h('button.quiet', { onclick: () => confirmBox('删除这条内容？', kind === 'post' ? '问题和下面的回答会一起删除，不能恢复。' : '删除后不能恢复。', '删除', async () => { await api('forum.remove', { kind, id: x.id }); if (kind === 'post') history.back(); else route(); }) }, '删除') : [
+    h('button.quiet', { onclick: () => modal('举报这条内容', close => h('form', { onsubmit: busy('正在提交', async e => { await api('forum.report', { kind, id: x.id, why: values(e.target).why }); close(); toast('已收到举报。'); }) }, field('原因', { name: 'why', maxLength: 200, required: true }, 'textarea'), h('button.main', {}, '提交举报'))) }, '举报'),
+    h('button.quiet', { onclick: () => confirmBox('屏蔽这位同学？', x.forest === null && x.name.startsWith('匿名') ? '你不会再看到对方的匿名内容，对方不会收到通知。' : '你不会再看到对方发的内容，对方不会收到通知。', '屏蔽', async () => { await api('forum.block', { kind, id: x.id }); if (kind === 'post') history.back(); else route(); }) }, '屏蔽')]);
+  const f = h('form', { onsubmit: busy('正在发布', async e => { const v = values(e.target); await api('forum.reply', { id, body: v.body, anon: !!v.anon }); route(); }) },
+    field('你的回答', { name: 'body', id: 'rbody', required: true, maxLength: 3000 }, 'textarea'), h('label.tick', {}, h('input', { type: 'checkbox', name: 'anon', id: 'ranon' }), '匿名回答'), h('div', {}, h('button.main', {}, '发布回答')), p.mine ? null : h('p.soft', {}, '提问者点「有帮助」后，你会得到 1 棵小树苗。'));
+  shell('home', [h('div', {}, h('a.soft', { href: '#home', onclick: e => { if (history.length > 1) { e.preventDefault(); history.back(); } } }, '返回'), h('h1', {}, p.title), h('p.soft', {}, byline(p), `，${when(p.at)}${p.page ? `，${p.lesson} 第 ${p.page} 页` : ''}`)), p.body ? h('p.pre', {}, p.body) : null, tools('post', p),
+    h('ul.thread', {}, p.list.map(r => h('li', {}, h('p.pre', {}, r.body), h('p.soft', {}, byline(r), `，${when(r.at)}`, r.helpful ? h('span.good', {}, '　提问者觉得有帮助') : ''),
+      h('div.row', {}, r.canMark ? h('button', { onclick: busy('正在送出', async () => { await api('forum.helpful', { rid: r.id }); toast('已送出 1 棵小树苗。'); route(); }) }, '有帮助，送一棵小树苗') : null, tools('reply', r))))), f]);
+}
+
+// ---------- 树林 ----------
+async function forest(id) {
+  const [f, list] = await Promise.all([api('forest.get', { id: id || me.id }), api('forest.list')]);
+  const own = f.id === me.id, c = h('canvas', { role: 'img', 'aria-label': `${f.nick}的树林，${f.trees} 棵树，${f.saplings} 棵小树苗` });
+  shell('forest', [h('div.row.split', {}, h('h1', {}, own ? '我的树林' : `${f.nick}的树林`), own ? null : h('a.btn', { href: '#forest' }, '回到我的树林')),
+    h('div.forest', {}, c, h('div.sum', {}, h('p.t', {}, h('span.num', {}, f.trees), '棵树'), h('p.s', {}, h('span.num', {}, f.saplings), '棵小树苗'))),
+    own ? h('p', {}, f.trees + f.saplings ? '树来自学习时长，每 25 分钟一棵。粉色的小树苗来自你帮助过的同学。' : '树林还是空的。点右上角的「计时」，学满 25 分钟就有第一棵树。') : null,
+    h('h2', {}, '参观同学的树林'),
+    list.length ? h('div.near', {}, list.map(u => h('a', { href: '#forest-' + u.id }, h('h3', {}, u.nick), h('p.soft', {}, `${u.trees} 棵树，${u.saplings} 棵小树苗`)))) : h('p', {}, '还没有同学公开树林。')]);
+  redraw = () => drawForest(c, f); redraw();
+}
+
+// ---------- 我 ----------
+async function mine() {
+  me = await api('me');
+  const s = h('select', { name: 'see', id: 'mesee' }, h('option', { value: 'all', selected: me.publicForest }, '所有人：只显示昵称和树的数量'), h('option', { value: 'me', selected: !me.publicForest }, '只有我自己'));
+  shell('me', [h('h1', {}, '我'),
+    h('form', { style: 'max-width:520px', onsubmit: busy('正在保存', async e => { const v = values(e.target); me = await api('me.update', { nick: v.nick, publicForest: v.see === 'all' }); toast('已保存。'); }) }, field('昵称', { name: 'nick', id: 'menick', value: me.nick, required: true, maxLength: 16 }), h('label', {}, '谁能参观我的树林', s), h('div', {}, h('button.main', {}, '保存'))),
+    h('p', {}, `一共学了 ${me.minutes} 分钟（只算长成树的时间）。`),
+    me.blocks ? h('div.row', {}, h('span', {}, `屏蔽了 ${me.blocks} 次`), h('button', { onclick: busy('正在取消', async () => { me = await api('me.unblockAll'); route(); }) }, '全部取消屏蔽')) : null,
+    h('p.soft', {}, '账号保存在这个浏览器里，还没有密码登录。清除浏览器数据后，就回不到这个账号了。'),
+    h('div', {}, h('button', { onclick: () => confirmBox('删除账号？', '你的课程、错题、树林和论坛内容会全部删除，不能恢复。', '删除全部数据', async () => { await api('me.delete'); await pdfStore.clear(); session.clear(); me = null; location.hash = ''; route(); }) }, '删除账号和全部数据'))]);
+}
+
+// ---------- 路由 ----------
+let redraw = null, turn = 0;
+async function route() {
+  const now = ++turn; redraw = null;
+  document.querySelectorAll('dialog').forEach(d => d.close());
+  if (!me) return gate();
+  const [, name, id] = location.hash.match(/^#([a-z]+)(?:-(.+))?$/) || [null, 'home'];
+  const pages = { home, course, lesson, wrong, forum, post, forest, me: mine };
+  try { await (pages[name] || home)(id); if (now === turn && name !== 'lesson') scrollTo(0, 0); } catch (e) { if (now !== turn) return; onError(e); if (e.code === 'NOT_FOUND') go('home'); }
+}
+addEventListener('hashchange', route);
+let rz, lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(() => { if (me) paintTimer(); redraw?.(); }, 180); });
+
+await connect();
+if (session.get()) try { me = await api('me'); } catch (e) { if (e.code === 'AUTH') session.clear(); else onError(e); }
+if (me) afterTimer(me.timer);
+route();
