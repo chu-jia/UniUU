@@ -2,7 +2,7 @@
   "name": "uniuu",
   "version": "0.1.0",
   "private": true,
-  "description": "UniUU 有你优优：从第一节课陪你到期末的学习网站",
+  "description": "UniUU: a study companion from the first lecture to the final exam",
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {

@@ -17,7 +17,7 @@ const dbFile = path.join(dataDir, 'db.json');
 fs.mkdirSync(dataDir, { recursive: true });
 const state = fs.existsSync(dbFile) ? JSON.parse(fs.readFileSync(dbFile, 'utf8')) : emptyState();
 
-// 先写临时文件再改名，写到一半断电也不会损坏数据。
+// Write to a temporary file, then rename: a power cut halfway cannot damage the data.
 let writing = Promise.resolve(), dirty = false;
 const save = () => {
   if (dirty) return writing;
@@ -41,7 +41,7 @@ const HEADERS = {
 const MAX = 10 * 1024 * 1024;
 const readBody = req => new Promise((ok, no) => {
   const chunks = []; let size = 0;
-  req.on('data', c => { size += c.length; if (size > MAX) { no(new AppError('INPUT', '内容太大，请压缩后再上传')); req.resume(); req.removeAllListeners('data'); } else chunks.push(c); });
+  req.on('data', c => { size += c.length; if (size > MAX) { no(new AppError('INPUT', 'Too large. Please compress it first.')); req.resume(); req.removeAllListeners('data'); } else chunks.push(c); });
   req.on('end', () => ok(Buffer.concat(chunks).toString('utf8')));
   req.on('error', no);
 });
@@ -52,9 +52,9 @@ http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     if (url.pathname === '/api') {
       if (req.method === 'GET') return json(200, { ok: true, uniuu: 1 });
-      if (req.method !== 'POST' || !String(req.headers['content-type']).startsWith('application/json')) return json(405, { error: { code: 'INPUT', message: '请求方式不对' } });
+      if (req.method !== 'POST' || !String(req.headers['content-type']).startsWith('application/json')) return json(405, { error: { code: 'INPUT', message: 'Wrong request method' } });
       let body;
-      try { body = JSON.parse(await readBody(req)); } catch (e) { throw e instanceof AppError ? e : new AppError('INPUT', '请求格式不对'); }
+      try { body = JSON.parse(await readBody(req)); } catch (e) { throw e instanceof AppError ? e : new AppError('INPUT', 'Bad request format'); }
       const token = (req.headers.authorization || '').replace(/^Bearer /, '');
       return json(200, { data: await call(token, String(body?.action), body?.payload) });
     }
@@ -68,8 +68,8 @@ http.createServer(async (req, res) => {
     if (e instanceof AppError) return json({ AUTH: 401, NOT_FOUND: 404, FORBIDDEN: 403, LIMIT: 429, AI: 502, NO_AI: 503 }[e.code] || 400, { error: { code: e.code, message: e.message } });
     if (e.code === 'ENOENT' || e.code === 'EISDIR' || e instanceof URIError) { res.writeHead(404, HEADERS); return res.end('Not found'); }
     console.error(e);
-    json(500, { error: { code: 'SERVER', message: '服务器出错了，请再试一次。' } });
+    json(500, { error: { code: 'SERVER', message: 'The server had a problem. Please try again.' } });
   }
 }).listen(Number(process.env.PORT) || 3000, process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1'), function () {
-  console.log(`UniUU 已启动：http://localhost:${this.address().port}　AI：${ai ? '已接入' : '未接入（只能用示例课）'}`);
+  console.log(`UniUU is running: http://localhost:${this.address().port}  AI: ${ai ? 'connected' : 'not connected (sample course only)'}`);
 });

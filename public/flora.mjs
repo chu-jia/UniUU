@@ -1,4 +1,4 @@
-// 用高斯堆出花和树。paint.mjs 里的一笔颜料，在这里就是空间中的一个高斯。
+// Builds flowers and trees out of Gaussians. One brush stroke in paint.mjs is one Gaussian in space here.
 import { rng, TREE_KINDS, kindOf } from './paint.mjs';
 
 const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
@@ -6,7 +6,7 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), clamp = v => Math.
 const unit = ([x, y, z]) => { const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const UP = [0, 1, 0], SUN = unit([-.45, .8, -.1]);
-// 以 d 为长轴、大致面向 n 的一组垂直方向
+// Orthogonal axes with d as the long axis, roughly facing n
 const frame = (d, n) => { const A = unit(d); let B = cross(n, A); if (Math.hypot(...B) < .01) B = cross([1, 0, .3], A); B = unit(B); return [A, B, unit(cross(A, B))]; };
 
 const PAL = [
@@ -19,16 +19,16 @@ const PAL = [
 ].map(k => ({ ...k, p: k.p.map(hex), eye: k.eye?.map(hex) }));
 
 export const FLOWER_MAX = 34;
-// 在 (x,y,z) 种一朵花，返回用掉的高斯数。s 是整朵的高度
+// Plants a flower at (x,y,z) and returns the number of Gaussians used. s is the full height
 export function flower(S, i0, x, y, z, s, kind, seed, born) {
   const r = rng(seed), o = { x, y, z, born, sway: 0 }; let i = i0;
   const add = (p, d, n, sa, sb, sn, col, a, sway) => { const [A, B, N] = frame(d, n); o.sway = sway; S.put(i++, x + p[0] * s, y + p[1] * s, z + p[2] * s, A, B, N, sa * s, sb * s, sn * s, gain(col, .92 + r() * .16), a, o); };
-  if (kind === 7) { // 粉色小树苗
+  if (kind === 7) { // pink sapling
     for (let k = 0; k < 4; k++) add([0, .1 + k * .17, 0], UP, [0, 0, 1], .1, .022, .022, hex('#5b9a52'), 1, k * .03 * s);
     for (let k = 0; k < 12; k++) { const a = k * 2.4, h = .32 + k * .045, l = .2 - k * .008, d = [Math.cos(a), .75 + k * .06, Math.sin(a)]; add([Math.cos(a) * l * .7, h + l * .5, Math.sin(a) * l * .7], d, UP, l * .55, .055, .02, mix(hex('#ff6fa6'), hex('#ffe0ec'), r()), .95, .1 * s); }
     return i - i0;
   }
-  if (kind === 6) { // 一丛带小花的草
+  if (kind === 6) { // a tuft of grass with tiny flowers
     for (let k = 0; k < 14; k++) { const a = r() * 6.28, t = r() * .16, d = [Math.cos(a) * .4, 1, Math.sin(a) * .4], h = .3 + r() * .28; add([Math.cos(a) * t + d[0] * h * .4, h * .5, Math.sin(a) * t + d[2] * h * .4], d, [0, 0, 1], h * .34, .017, .012, mix(hex('#2f7a55'), hex('#a7dd84'), r()), .9, .05 * s); }
     for (let k = 0; k < 16; k++) { const a = r() * 6.28, t = Math.sqrt(r()) * .26; add([Math.cos(a) * t, .42 + r() * .3, Math.sin(a) * t], [Math.cos(a), .4, Math.sin(a)], UP, .032, .028, .016, hex(r() < .55 ? '#ffffff' : '#ffc4da'), .95, .08 * s); }
     return i - i0;
@@ -39,14 +39,14 @@ export function flower(S, i0, x, y, z, s, kind, seed, born) {
   const cx = bend[0], cz = bend[1], sw = .11 * s;
   if (P.spire) { for (let k = 0; k < 26; k++) { const t = k / 26, a = k * 2.4, w = .1 * (1 - t) + .018; add([cx + Math.cos(a) * w, .42 + t * .56, cz + Math.sin(a) * w], [Math.cos(a), .5, Math.sin(a)], UP, .05 - t * .02, .034 - t * .014, .025, mix(P.p[0], P.p[1 + (r() < .3)], r() * .8 + t * .3), .95, sw); } return i - i0; }
   if (P.cup) { for (let k = 0; k < 9; k++) { const a = k * .698 * (k > 5 ? 2 : 1.5), w = k > 5 ? .03 : .07; add([cx + Math.cos(a) * w, .86, cz + Math.sin(a) * w], [Math.cos(a) * .28, 1, Math.sin(a) * .28], [Math.cos(a), 0, Math.sin(a)], .1, .05, .02, P.p[k % 3], .97, sw); } return i - i0; }
-  // 花盘微微朝向小路，花瓣绕着它展开
+  // The flower head leans towards the path and the petals open around it
   const f = unit([(r() - .5) * .9, .75 + r() * .4, .55 + r() * .3]), e1 = unit(cross(f, [1, .1, 0])), e2 = cross(f, e1), at = (a, k, u) => [0, 1, 2].map(q => (e1[q] * Math.cos(a) + e2[q] * Math.sin(a)) * k + f[q] * u);
   for (let ring = 0; ring < (P.full || 1); ring++) { const n = Math.max(5, P.n - ring * 2), k = 1 - ring * .27; for (let j = 0; j < n; j++) { const a = j / n * 6.283 + ring * .5 + (r() - .5) * .12, d = at(a, 1, P.up * (.5 + ring * .6)), c = at(a, P.l * .62 * k, ring * .035 + P.up * .04); add([cx + c[0], top + c[1], cz + c[2]], d, f, P.l * .4 * k, P.w * .46 * k, .012, mix(P.p[(j + ring) % 3], P.p[1], ring * .3), .97, sw); } }
   for (let j = 0; j < 4; j++) { const c = at(j * 1.57, .022, .04); add([cx + c[0], top + c[1], cz + c[2]], e1, f, .024, .024, .015, mix(...P.eye, r()), 1, sw); }
   return i - i0;
 }
 
-// 一棵树：弯曲的树干、枝条，和一团团有明暗的叶子。w 是树冠宽，n 是可用的高斯数
+// A tree: curved trunk, branches and shaded clumps of leaves. w is the crown width, n the Gaussian budget
 export function tree(S, i0, x, y, z, w, seed, n, { born, tag = 0 } = {}) {
   const r = rng(seed), [lo, mid, hi] = TREE_KINDS[kindOf(seed)].map(hex), o = { x, y, z, born, tag, sway: 0 }; let i = i0;
   const add = (p, d, nn, sa, sb, sn, col, a, sway) => { const [A, B, N] = frame(d, nn); o.sway = sway; S.put(i++, x + p[0] * w, y + p[1] * w, z + p[2] * w, A, B, N, sa * w, sb * w, sn * w, col, a, o); };

@@ -1,97 +1,99 @@
-# UniUU 有你优优
+# UniUU
 
-从第一节课陪你到期末的学习网站。上传老师的课件，得到带页码的讲解和小测；听不懂就换成故事，或者匿名问同课同学；学习时间会长成一片树林。
+A study website that stays with you from the first lecture to the final exam. Upload your lecturer's slides and get explanations with page numbers and a short quiz. If something is unclear, hear it as a story or ask classmates anonymously. Study time grows into a forest.
 
-界面默认英文，可以在 logo 菜单里切换中文。菜单里还有联系邮箱、求助和评分（`public/menu.mjs`，换邮箱只改 `CONTACT`）。
+The interface comes in English (default), German and Chinese. Switch in the logo menu, which also holds the contact address, a help form and a rating.
 
-整个网站是一片用高斯泼溅渲染的 3D 花谷：草、花、树和光雾都是柔软的三维高斯，草会被鼠标拨开，点草地会开花，往下滚动会从清晨走到星夜，学习得到的树就种在里面。
+The whole site is a flower valley you can walk into, rendered with Gaussian splatting: grass, flowers, trees and mist are soft 3D Gaussians. The mouse parts the grass, clicking it grows flowers, scrolling takes you from morning to a starry night, and the trees you earn are planted there.
 
-手机竖屏和电脑横屏都能用。电脑较慢时会自动降低画质；系统设置了「减少动态效果」时，动画会关闭。
+It works on phones and computers. Slow devices get lower quality automatically, and animations turn off if your system asks for reduced motion.
 
-## 在自己电脑上运行
+## Run it on your computer
 
-1. 安装 [Node.js](https://nodejs.org) 20 或更新的版本。
-2. 在项目文件夹里运行 `npm start`。不需要 `npm install`。
-3. 打开 http://localhost:3000
+1. Install [Node.js](https://nodejs.org) 20 or newer.
+2. In the project folder, run `npm start`. There is no `npm install`.
+3. Open http://localhost:3000
 
-没有 AI 密钥也能用示例课走完整个流程。
+Without an AI key you can still go through everything with the sample course.
 
-## 接上 AI
+## Connect AI
 
-1. 把 `.env.example` 复制成 `.env`。
-2. 在 [Google AI Studio](https://aistudio.google.com) 申请密钥，填到 `GEMINI_API_KEY=` 后面。
-3. 重新运行 `npm start`。
+1. Copy `.env.example` to `.env`.
+2. Get a key at [Google AI Studio](https://aistudio.google.com/api-keys) and paste it after `GEMINI_API_KEY=`.
+3. Run `npm start` again.
 
-想换成 Mistral，填 `.env` 里的方案二即可。
+To use Mistral instead, fill in option 2 in `.env`.
 
-- **不要把 `.env` 传到 GitHub**，它已经写进 `.gitignore`。
-- 按 Google 的条款，应用开放给瑞士、欧洲经济区或英国的用户时，必须使用付费服务。自己开发时可以用免费额度。
+- **Never upload `.env` to GitHub.** It is already listed in `.gitignore`.
+- Google's terms require its paid service once your app is available to users in Switzerland, the EEA or the UK. The free tier is fine for your own development.
 
-## 放到网上（Render）
+## Put it online (Render)
 
-1. 用 GitHub 账号登录 [Render](https://render.com)，点 New → Blueprint，选 `UniUU` 仓库。设置会从 `render.yaml` 自动读取。
-2. 它会问 `GEMINI_API_KEY`，把密钥粘贴在那里。没有密钥可以先留空，网站照常打开，只有示例课和内置回答。
-3. 等几分钟，得到一个 `https://….onrender.com` 网址。以后推送到 GitHub 会自动更新。
+1. Sign in to [Render](https://render.com) with GitHub, choose New → Blueprint and pick the `UniUU` repository. Settings are read from `render.yaml`.
+2. Render asks for `GEMINI_API_KEY`. Paste the key there, or leave it empty to run the sample course and built-in answers only.
+3. After a few minutes you get an `https://….onrender.com` address. Every push to GitHub updates the site.
 
-免费版 15 分钟没人访问会休眠，**休眠或重启后账号、课程、帖子会清空**，只适合演示。要保存数据，把 `render.yaml` 里的 `plan` 改成 `starter`，并打开 `DATA_DIR` 和 `disk` 两段。
+The free plan sleeps after 15 minutes without visitors, and **accounts, courses, posts and ratings are lost when it sleeps or restarts**. Use it for demos. To keep data, change `plan` to `starter` in `render.yaml` and enable the `DATA_DIR` and `disk` sections.
 
-## 已经做好的功能
+## What works today
 
-| 部分 | 功能 |
+| Area | Features |
 |---|---|
-| 学懂 | 讲解和答疑标出课件页码；拍照提问先提示再给答案；换成故事并附要点卡 |
-| 检验 | 每节课 5 道小测；错题本按知识点整理，答对移出；题目报错 |
-| 同学圈 | 学校、课程码、学期相同的人共用论坛；提问自动带页码；匿名、举报、屏蔽 |
-| 小精灵 | 每门课一只，平时在草丛里蹦跳、躲猫猫，可以直接点，也可以点「集合」排好再选；随学习进度长大；右下角的「小优」可以随时提问 |
-| 树林 | 可选计时，每 25 分钟 1 棵树；提问者点「有帮助」送 1 棵小树苗；参观同学的树林；可设为仅自己可见 |
+| Understand | Explanations and answers cite slide pages; photo questions give a hint before the solution; any point can become a story with a list of key points |
+| Write | Draw on the slides or on a notes board beside them with a stylus, finger or mouse: pen, highlighter, eraser, undo, one page of notes per slide. Saved on this device only |
+| Check | 5 quiz questions per lesson; mistakes sorted by topic, removed once answered correctly; faulty questions can be reported |
+| Classmates | People with the same university, course code and semester share a forum; questions carry their page number; anonymous posts, reports and blocking |
+| Sprites | One per course. They play in the grass; click one, or line them up and choose. They grow with your progress. YouYou in the bottom right answers questions any time |
+| Forest | Optional timer, 1 tree per 25 minutes; an answer marked helpful earns a sapling; visit other forests, or keep yours private |
 
-小精灵的四个阶段：
+The four stages of a sprite:
 
-| 阶段 | 课程进度 |
+| Stage | Course progress |
 |---|---|
-| 幼年期 · 星种 | 刚添加，0% |
-| 少年期 · 星芽 | 学了一点，不到 50% |
-| 青年期 · 月蝶 | 50% 以上 |
-| 成年期 · 星月守护者 | 100% |
+| Baby · Starseed | Just added, 0% |
+| Junior · Starsprout | Under 50% |
+| Teen · Moonwing | 50% or more |
+| Adult · Star Guardian | 100% |
 
-每节课看完讲解算 30%，做完小测算 70%，再除以这门课一共几节（默认 14，可以在课程页修改）。规则在 `public/core.mjs` 的 `lessonDone` 和 `stageOf`。
+Reading an explanation counts for 30% of a lesson and finishing its quiz for 70%, divided by the number of lessons in the course (14 by default, editable on the course page). See `lessonDone` and `stageOf` in `public/core.mjs`.
 
-还没做：漫画、网课推荐、模拟卷、闪卡、复习计划、私信。
+Not built yet: comics, online course recommendations, mock exams, flashcards, revision plans, private messages.
 
-## 代码在哪里
+## Where the code is
 
-| 文件 | 作用 |
+| File | Purpose |
 |---|---|
-| `public/core.mjs` | 全部业务规则（课程、错题、论坛、计时、树林） |
-| `public/app.mjs` | 页面和按钮 |
-| `public/style.css` | 颜色和版式 |
-| `public/landing.mjs` | 首页的滚动漫步和互动小卡片 |
-| `public/scene.mjs` | 3D 花谷：地形、天空、精灵、镜头，以及种什么、种在哪。改 `DAY` 可以换颜色 |
-| `public/splat.mjs` | 高斯泼溅渲染器：投影、排序、风和鼠标 |
-| `public/flora.mjs` | 用高斯堆出每一种花和树 |
-| `public/en.mjs` | 全部英文文案，左边中文、右边英文，改英文只改这里 |
-| `public/i18n.mjs` | 语言切换 |
-| `public/menu.mjs` | logo 菜单：语言、联系、求助、评分 |
-| `public/paint.mjs` | 画按钮和弹窗里的小树 |
-| `public/elf.mjs` | 小优助手和小精灵图片 |
-| `public/lists.mjs` | 学校和学期的下拉选项，加学校改这里 |
-| `public/img/` | 小精灵、小优和 logo 图片（logo 分彩色和文字两层） |
-| `public/fx.mjs` | 卡片倾斜、按钮染色、花瓣等小动画 |
-| `public/files.mjs` | 读取 PDF、PPTX 和照片 |
-| `public/sample.mjs` | 示例课内容 |
-| `server/ai.mjs` | 全部 AI 提示词和调用，换模型只改这里 |
-| `server/index.mjs` | 服务器 |
+| `public/core.mjs` | All business rules (courses, mistakes, forum, timer, forest) |
+| `public/app.mjs` | Pages and buttons |
+| `public/style.css` | Colours and layout |
+| `public/landing.mjs` | The scrolling landing page and its small interactive panels |
+| `public/scene.mjs` | The 3D valley: terrain, sky, sprites, camera, and what is planted where. Edit `DAY` to change the colours |
+| `public/splat.mjs` | Gaussian splatting renderer: projection, sorting, wind and mouse |
+| `public/flora.mjs` | Builds every flower and tree out of Gaussians |
+| `public/paint.mjs` | Paints the small trees in buttons and dialogs |
+| `public/elf.mjs` | The YouYou assistant and the sprite images |
+| `public/menu.mjs` | Logo menu: language, contact, help, rating. Change the address in `CONTACT` |
+| `public/i18n.mjs` | Language switching |
+| `public/locales/` | German and Chinese text. The English original is on the left, the translation on the right |
+| `public/lists.mjs` | University and semester options; add universities here |
+| `public/fx.mjs` | Card tilt, button colour, petals and other small effects |
+| `public/board.mjs` | Handwriting on slides and the notes board |
+| `public/files.mjs` | Reads PDF, PPTX and photos |
+| `public/sample.mjs` | The sample course |
+| `public/img/` | Sprites, YouYou and the logo (one coloured layer, one lettering layer) |
+| `server/ai.mjs` | All AI prompts and calls; change the model here only |
+| `server/index.mjs` | The server |
 
-`npm test` 运行测试，`npm run reports` 查看被举报的内容。
+`npm test` runs the tests. `npm run reports` lists reported content.
 
-## 正式给别人用之前
+## Before real users
 
-- **登录**：现在只填昵称，账号存在浏览器里，换设备就找不回来。
-- **数据库**：数据存在 `data/db.json`，适合几十人试用。人多了要换成真正的数据库。
-- **隐私**：PDF 原文件只留在上传者的设备上，课件文字存在服务器，并会发给所选的 AI 服务。需要写一份隐私说明。
-- **HTTPS**：放到网上时必须使用 HTTPS。
-- **扫描版 PDF**：没有文字层的课件暂时读不了。
+- **Login:** people only enter a nickname and the account lives in the browser, so it cannot be recovered on another device.
+- **Database:** data sits in `data/db.json`, which suits a trial with a few dozen people. More users need a real database.
+- **Privacy:** PDF files stay on the uploader's device, but the slide text is stored on the server and sent to the AI service you choose. You need a privacy notice.
+- **HTTPS:** required on the public web.
+- **Scanned PDFs:** slides without a text layer cannot be read yet.
 
-## 第三方组件
+## Third-party components
 
-PDF.js（Apache 2.0）、fflate（MIT）、three.js（MIT）、Fredoka、Nunito、Chiron GoRound TC 字体（OFL 1.1）。许可证在 `public/vendor/`，全部素材来源见 [ASSETS.md](ASSETS.md)。
+PDF.js (Apache 2.0), fflate (MIT), three.js (MIT), and the fonts Fredoka, Nunito and Chiron GoRound TC (OFL 1.1). Licences are in `public/vendor/`; see [ASSETS.md](ASSETS.md) for every source.

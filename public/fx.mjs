@@ -1,4 +1,4 @@
-// 小动画和建页面的工具
+// Small animations and a helper for building the page
 import { exact } from './i18n.mjs';
 const WORDS = new Set(['aria-label', 'placeholder', 'alt', 'label']);
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -17,7 +17,7 @@ export function h(tag, props = {}, ...kids) {
   return el;
 }
 
-// 卡片跟着鼠标倾斜，按钮从鼠标进入的位置染色
+// Cards tilt with the mouse; buttons fill with colour from where the mouse enters
 let tilted = null;
 const level = () => { if (tilted) { tilted.style.setProperty('--rx', '0deg'); tilted.style.setProperty('--ry', '0deg'); tilted = null; } };
 addEventListener('pointermove', e => {
@@ -29,7 +29,7 @@ addEventListener('pointermove', e => {
 document.addEventListener('pointerleave', level);
 document.addEventListener('pointerover', e => { const b = e.target.closest?.('button, .btn'); if (!b || b.contains(e.relatedTarget)) return; const r = b.getBoundingClientRect(); b.style.setProperty('--mx', `${e.clientX - r.left}px`); b.style.setProperty('--my', `${e.clientY - r.top}px`); });
 
-// 选中的底色会滑到鼠标所在的那一项，离开后滑回来
+// The highlight slides to the item under the mouse and back again afterwards
 export function glide(box, item, isOn) {
   const blob = h('span.blob', { 'aria-hidden': 'true' }); box.prepend(blob);
   const to = el => { if (!el) { blob.style.opacity = 0; return; } blob.style.opacity = 1; blob.style.width = `${el.offsetWidth}px`; blob.style.height = `${el.offsetHeight}px`; blob.style.transform = `translate(${el.offsetLeft}px, ${el.offsetTop}px)`; };
@@ -39,7 +39,7 @@ export function glide(box, item, isOn) {
   return home;
 }
 
-// 花瓣散开
+// Scatter petals
 export function burst(x, y, n = 26) {
   if (calm.matches) return;
   const cols = ['#ff7faa', '#ffd04f', '#ffffff', '#9b86ff', '#ff6b5e', '#7be0b4'];

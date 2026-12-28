@@ -1,4 +1,4 @@
-// 用一笔一笔的颜料画花和树。场景里的贴图、按钮上的小树都来自这里。
+// Paints trees stroke by stroke for buttons and dialogs.
 export const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 export const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h | 0; };
 
@@ -6,7 +6,7 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
 const css = c => `rgb(${c.map(v => Math.max(0, Math.min(255, v | 0))).join()})`;
 
-// 一笔：由几根并排的「笔毛」组成，明暗略有不同
+// One stroke: a few parallel bristles, each slightly lighter or darker
 function dab(ctx, x, y, len, w, ang, col, r, bend = 0) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.lineCap = 'round';
   const n = Math.max(2, Math.min(7, w / 2.2 | 0));
@@ -40,7 +40,7 @@ export const FLOWERS = [
 export const TREE_KINDS = [['#176b5b', '#3fbf8f', '#c9f7c5'], ['#b8447a', '#ff93bb', '#ffe3ec'], ['#3f49b8', '#8a9bff', '#dfe4ff'], ['#c2691d', '#ffbe4d', '#fff0b8']];
 export const kindOf = seed => Math.abs(seed) % 4;
 
-// 画布约定 512×640，树根在 (256, 636)。progress 决定画到第几笔。
+// The canvas is 512×640 with the root at (256, 636). progress decides how many strokes are drawn.
 export function paintTree(ctx, seed, progress = 1) {
   const r = rng(seed), [lo, mid, hi] = TREE_KINDS[kindOf(seed)].map(hex), ops = [];
   const lean = (r() - .5) * 50, bark = hex('#6b4a63'), dark = hex('#3a2744');

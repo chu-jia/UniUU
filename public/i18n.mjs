@@ -1,24 +1,25 @@
-// 语言。界面文字在代码里写中文，英文对照在 en.mjs。默认英文，logo 菜单里可以切换。
-import { EN } from './en.mjs';
+// Languages. The code is written in English; the other languages live in locales/. English is the default, and the logo menu switches.
+import * as de from './locales/de.mjs';
+import * as zh from './locales/zh.mjs';
 import { store } from './api.mjs';
 
-export let lang = store.get('uniuu.lang') === 'zh' ? 'zh' : 'en';
-const mark = () => { document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'; document.title = lang === 'zh' ? 'UniUU 有你优优' : 'UniUU'; };
-export function setLang(l) { lang = l; store.set('uniuu.lang', l); mark(); }
-mark();
+const PACKS = { de, zh };
+export const LANGS = [['en', 'English', 'en'], ['de', de.NAME, de.CODE], ['zh', zh.NAME, zh.CODE]]; // id, name, HTML code
+export let lang, locale; let words, shapes;
+const use = l => { lang = Object.hasOwn(PACKS, l) ? l : 'en'; words = PACKS[lang]?.WORDS || {}; shapes = null; locale = lang === 'en' ? 'en-GB' : PACKS[lang].CODE; document.documentElement.lang = LANGS.find(x => x[0] === lang)[2]; document.title = PACKS[lang]?.TITLE || 'UniUU'; };
+export function setLang(l) { use(l); store.set('uniuu.lang', lang); }
+use(store.get('uniuu.lang'));
 
-const has = s => Object.hasOwn(EN, s);
-// {0} 填第 0 个值；{0|tree|trees} 按数量选单数或复数
+// {0} inserts value 0; {0|tree|trees} picks singular or plural
 const fill = (s, args) => s.replace(/\{(\d)(?:\|([^|}]*)\|([^}]*))?\}/g, (_, i, one, many) => (one === undefined ? args[i] : Number(args[i]) === 1 ? one : many));
-// 整句对照：找不到就原样返回，所以同学自己写的内容不会被改
-export const exact = s => (lang === 'en' && typeof s === 'string' && has(s) ? EN[s] : s);
-// 带数字或名字的句子：L`第 ${n} 页`
-export const L = (parts, ...args) => { const a = args.map(exact), key = parts.reduce((s, p, i) => s + (i ? `{${i - 1}}` : '') + p, ''); return fill(lang === 'en' ? EN[key] ?? key : key, a); };
-// 服务器发来的整句话（报错、小优的固定回答）：先整句找，再按句型找
-let shapes;
+// Whole-string lookup. Unknown strings come back unchanged, so text written by users is never touched
+export const exact = s => (typeof s === 'string' && Object.hasOwn(words, s) ? words[s] : s);
+// Sentences with numbers or names: L('Page {0}', n)
+export const L = (key, ...args) => fill(exact(key), args.map(exact));
+// Whole sentences from the server (errors, YouYou's fixed answers): try an exact match, then a pattern
 export function tr(s) {
-  if (lang !== 'en' || typeof s !== 'string') return s; if (has(s)) return EN[s];
-  shapes ||= Object.keys(EN).filter(k => /\{\d\}/.test(k) && (k.match(/[\u4e00-\u9fff]/g) || []).length > 1).sort((a, b) => b.length - a.length).map(k => [new RegExp('^' + k.split(/\{\d\}/).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([\\s\\S]+?)') + '$'), EN[k]]);
-  for (const [re, en] of shapes) { const m = s.match(re); if (m) return fill(en, m.slice(1).map(x => x.split('、').map(tr).join(', '))); }
+  if (typeof s !== 'string' || Object.hasOwn(words, s)) return exact(s);
+  shapes ||= Object.keys(words).filter(k => /\{\d\}/.test(k) && !/\{\d\|/.test(k) && k.replace(/\{\d\}|[^a-z]/gi, '').length > 5).sort((a, b) => b.length - a.length).map(k => [new RegExp('^' + k.split(/\{\d\}/).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([\\s\\S]+?)') + '$'), words[k], [...k.matchAll(/\{(\d)\}/g)].map(m => +m[1])]);
+  for (const [re, to, order] of shapes) { const m = s.match(re); if (m) { const a = []; order.forEach((n, i) => { a[n] = m[i + 1].split(', ').map(exact).join(lang === 'zh' ? '\u3001' : ', '); }); return fill(to, a); } }
   return s;
 }

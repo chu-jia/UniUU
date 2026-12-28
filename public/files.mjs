@@ -1,4 +1,4 @@
-// 在浏览器里读课件。原文件只存在你自己的设备上，服务器只收到文字。
+// Reads slides in the browser. The original file stays on your device; the server only receives the text.
 import { unzipSync, strFromU8 } from './vendor/fflate.mjs';
 const V = new URL('./vendor/', import.meta.url).href;
 
@@ -13,7 +13,7 @@ export async function openPdf(buf) {
 }
 async function pdfPages(buf, tick) {
   const doc = await openPdf(buf), out = [];
-  if (doc.numPages > 200) throw new Error('一份课件最多 200 页，请拆开上传');
+  if (doc.numPages > 200) throw new Error('Up to 200 pages per file. Please split it.');
   for (let i = 1; i <= doc.numPages; i++) {
     tick(i, doc.numPages);
     const c = await (await doc.getPage(i)).getTextContent();
@@ -27,7 +27,7 @@ function pptxPages(buf) {
   let size = 0;
   const z = unzipSync(new Uint8Array(buf), { filter: f => /^ppt\/(slides\/slide\d+\.xml|slides\/_rels\/.*|presentation\.xml|_rels\/presentation\.xml\.rels)$/.test(f.name) && (size += f.originalSize) < 80e6 });
   const xml = n => new DOMParser().parseFromString(strFromU8(z[n]), 'application/xml');
-  if (!z['ppt/presentation.xml']) throw new Error('这个文件不是有效的 PPTX');
+  if (!z['ppt/presentation.xml']) throw new Error('This is not a valid PPTX file');
   const rel = {};
   for (const r of xml('ppt/_rels/presentation.xml.rels').getElementsByTagName('Relationship')) rel[r.getAttribute('Id')] = r.getAttribute('Target').replace(/^\/?(ppt\/)?/, 'ppt/');
   return [...xml('ppt/presentation.xml').getElementsByTagName('p:sldId')].map(s => rel[s.getAttribute('r:id')]).filter(n => z[n]).map(n => ({
@@ -35,20 +35,20 @@ function pptxPages(buf) {
   }));
 }
 export async function readSlides(file, tick = () => {}) {
-  if (file.size > 60 * 1024 * 1024) throw new Error('文件超过 60 MB，请压缩后再上传');
+  if (file.size > 60 * 1024 * 1024) throw new Error('The file is over 60 MB. Please compress it first.');
   const buf = await file.arrayBuffer(), name = file.name.toLowerCase();
   if (name.endsWith('.pdf')) {
     try { return { pages: await pdfPages(buf, tick), pdf: buf }; }
-    catch (e) { throw e.name === 'PasswordException' ? new Error('这份 PDF 有密码，请先去掉密码') : e.name === 'InvalidPDFException' ? new Error('这个 PDF 打不开，文件可能已损坏') : e; }
+    catch (e) { throw e.name === 'PasswordException' ? new Error('This PDF has a password. Please remove it first.') : e.name === 'InvalidPDFException' ? new Error('This PDF will not open. It may be damaged.') : e; }
   }
-  if (name.endsWith('.pptx')) { try { return { pages: pptxPages(buf) }; } catch { throw new Error('这个 PPTX 打不开，请另存为 PDF 再上传'); } }
-  throw new Error('只支持 PDF 和 PPTX。旧的 .ppt 请先另存为 PPTX。');
+  if (name.endsWith('.pptx')) { try { return { pages: pptxPages(buf) }; } catch { throw new Error('This PPTX will not open. Save it as a PDF and try again.'); } }
+  throw new Error('Only PDF and PPTX work. Save old .ppt files as PPTX first.');
 }
 
-// 照片缩小后再上传，省流量也省钱
+// Shrink photos before upload to save data and cost
 export async function readPhoto(file) {
   let bmp;
-  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { throw new Error('这张图片打不开，请换成 JPG 或 PNG'); }
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { throw new Error('This image will not open. Use a JPG or PNG.'); }
   const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
