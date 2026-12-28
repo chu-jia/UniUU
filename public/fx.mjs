@@ -1,16 +1,19 @@
 // 小动画和建页面的工具
+import { exact } from './i18n.mjs';
+const WORDS = new Set(['aria-label', 'placeholder', 'alt', 'label']);
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 export function h(tag, props = {}, ...kids) {
   const [name, ...cls] = tag.split('.');
   const el = document.createElement(name || 'div');
   if (cls.length) el.className = cls.join(' ');
-  for (const [k, v] of Object.entries(props || {})) {
+  for (let [k, v] of Object.entries(props || {})) {
+    if (WORDS.has(k)) v = exact(v);
     if (v === undefined || v === null || v === false) continue;
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k in el && !k.startsWith('aria') && k !== 'list' && k !== 'form') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
-  el.append(...kids.flat(9).filter(x => x !== null && x !== undefined && x !== false));
+  el.append(...kids.flat(9).filter(x => x !== null && x !== undefined && x !== false).map(exact));
   return el;
 }
 

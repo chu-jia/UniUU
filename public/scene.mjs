@@ -1,6 +1,8 @@
 // UniUU 的山谷：草、花、树、天空。整个网站只有这一个场景，页面切换时镜头在里面移动。
 import * as T from './vendor/three.module.min.js';
-import { FLOWERS, paintTree, rng, hash, kindOf } from './paint.mjs';
+import { rng, hash } from './paint.mjs';
+import { createSplats } from './splat.mjs';
+import { flower, tree, FLOWER_MAX } from './flora.mjs';
 
 T.ColorManagement.enabled = false;
 
@@ -34,9 +36,9 @@ const HOME_Z = -172; // 自己的树林从这里开始
 
 export function createScene(canvas, { calm = false } = {}) {
   let gl;
-  try { gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { return null; }
+  try { gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch { return null; }
   const small = Math.min(innerWidth, innerHeight) < 620;
-  let ratio = Math.min(devicePixelRatio || 1, small ? 1.6 : 1.5);
+  let ratio = Math.min(devicePixelRatio || 1, small ? 1.35 : 1.25);
   gl.outputColorSpace = T.LinearSRGBColorSpace;
   gl.setPixelRatio(ratio);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(46, 1, .1, 260);
@@ -66,77 +68,43 @@ export function createScene(canvas, { calm = false } = {}) {
       float l=max(dot(n,normalize(vec3(-.45,.75,-.35))),0.); vec3 c=moss(w.xz)*(.5+.62*l)+uSun*pow(l,6.)*.06; float s=noise(w.xz*vec2(16.,5.)); c*=.86+s*.28; gl_FragColor=vec4(fogged(c,length(w-cameraPosition)),1.); }`,
   }));
 
-  // 草：固定数量，跟着镜头循环铺开，鼠标经过会被拨开
-  const N = small ? 26000 : 78000, SPAN = small ? 40 : 54;
-  const blade = new T.InstancedBufferGeometry();
-  blade.setAttribute('position', new T.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -.72, .45, 0, .72, .45, 0, 0, 1, 0], 3)); blade.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4]);
-  { const r = rng(7), a = new Float32Array(N * 4); for (let i = 0; i < N * 4; i++) a[i] = r(); blade.setAttribute('seed', new T.InstancedBufferAttribute(a, 4)); blade.instanceCount = N; }
-  add(blade, mat({
-    side: T.DoubleSide, uniforms: { uSpan: { value: SPAN } },
-    vertexShader: `attribute vec4 seed; uniform vec2 uOff; uniform float uSpan; varying vec3 c; varying float k; ${GROUND}
-      void main(){ vec2 o=uOff-uSpan*.5; vec2 p=seed.xy*uSpan; p=mod(p-o,uSpan)+o; float d=abs(p.x-pathX(p.y)); float far=length(p-cameraPosition.xz);
-        float h=(.2+seed.z*.42)*(.35+.65*smoothstep(.7,2.4,d))*(1.-smoothstep(uSpan*.36,uSpan*.5,far)); vec3 b=vec3(p.x,height(p),p.y);
-        float a=seed.w*6.283; vec2 side=vec2(cos(a),sin(a)); float t=position.y;
-        float wind=sin(uTime*1.3+p.x*.35+p.y*.22)*.5+sin(uTime*2.7+p.x*.9)*.2; vec2 lean=vec2(.55,.2)*wind*.35+vec2(sin(a*3.),cos(a*5.))*.3;
-        vec2 m=p-uMouse.xz; float md=length(m)+.001; lean+=m/md*smoothstep(2.6,0.,md)*1.7;
-        vec3 w=b; w.xz+=side*position.x*(.02+.0016*far)+lean*t*t*h; w.y+=t*h*(1.-.35*min(1.,dot(lean,lean)));
-        c=mix(moss(p),mix(uTip,uSun,.12+seed.z*.2),t*(.35+.5*seed.z)); c+=uSun*smoothstep(2.4,0.,md)*t*.16; k=far; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
-    fragmentShader: `varying vec3 c; varying float k; ${GROUND} void main(){ gl_FragColor=vec4(fogged(c,k),1.); }`,
-  }));
-
-  // ---------- 贴图 ----------
-  const atlas = (cols, rows, w, h, draw) => { const c = document.createElement('canvas'); c.width = cols * w; c.height = rows * h; const x = c.getContext('2d'); for (let i = 0; i < cols * rows; i++) { x.save(); x.translate(i % cols * w, (i / cols | 0) * h); x.beginPath(); x.rect(0, 0, w, h); x.clip(); draw(x, i); x.restore(); } const t = new T.CanvasTexture(c); t.colorSpace = T.NoColorSpace; t.anisotropy = 4; return t; };
-  const flowerTex = atlas(4, 2, 256, 512, (x, i) => FLOWERS[i](x, rng(i * 91 + 5)));
-  const treeSeeds = [0, 1, 2, 3, 4, 5, 6, 7].map(i => i * 4 + i % 4 + 400 * 4);
-  const treeTex = atlas(4, 2, 512, 640, (x, i) => paintTree(x, treeSeeds[i]));
-
-  // 立牌：花和树都是会摇的画，永远面向镜头
-  const cards = (tex, max, sway) => {
-    const g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(1, 1, 1, 5); q.translate(0, .5, 0); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
-    const at = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4), look = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4); g.setAttribute('at', at); g.setAttribute('look', look); g.instanceCount = 0;
-    const m = add(g, mat({
-      transparent: false, alphaToCoverage: true, uniforms: { uTex: { value: tex }, uHot: { value: -1 }, uSway: { value: sway } }, side: T.DoubleSide,
-      vertexShader: `attribute vec4 at,look; uniform float uSway,uHot; varying vec2 v; varying float k,hot; ${GROUND}
-        // at: xyz + 宽；look: 图案编号、左右翻转、长出的时间、高宽比
-        void main(){ float age=max(uTime-look.z,0.); float g=age>3.?1.:1.-exp(-age*3.2)*cos(age*7.5); vec3 b=at.xyz; float t=position.y;
-          vec2 view=normalize(cameraPosition.xz-b.xz); vec2 side=vec2(view.y,-view.x); float ph=b.x*1.7+b.z*.9; hot=abs(uHot-float(gl_InstanceID))<.5?1.:0.;
-          float s=(sin(uTime*1.1+ph)*.5+sin(uTime*2.3+ph*2.)*.18)*uSway+hot*sin(uTime*13.)*.05; vec2 m=b.xz-uMouse.xz; float md=length(m)+.01; s+=dot(m/md,side)*smoothstep(2.8,0.,md)*uSway*3.2;
-          vec3 w=b; float W=at.w*g; w.xz+=side*(position.x*W+s*t*t*W*look.w); w.y+=t*W*look.w*(1.+hot*.05);
-          v=vec2((mod(look.x,4.)+(look.y>0.?uv.x:1.-uv.x))/4.,(uv.y+(look.x<3.5?1.:0.))/2.); k=length(w-cameraPosition); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
-      fragmentShader: `uniform sampler2D uTex; uniform vec3 uTint; varying vec2 v; varying float k,hot; ${GROUND}
-        void main(){ vec4 t=texture2D(uTex,v); float a=t.a; a=(a-.45)/max(fwidth(a),.0001)+.5; if(a<.05) discard; vec3 c=t.rgb/max(t.a,.3);
-          float lum=dot(c,vec3(.3,.6,.1)); c=mix(c*uTint,c*(.5+lum*.9),uNight*.62); c+=hot*.16; gl_FragColor=vec4(fogged(c,k*mix(.8,.55,uNight)),clamp(a,0.,1.)); }`,
-    }));
-    return { m, at, look, n: 0, max, set(i, x, y, z, w, kind, flip, born, asp) { at.setXYZW(i, x, y, z, w); look.setXYZW(i, kind, flip, born, asp); }, done(n) { this.n = n; g.instanceCount = n; at.needsUpdate = look.needsUpdate = true; } };
-  };
-  const fixed = small ? 900 : 1900, flowers = cards(flowerTex, fixed + 160, .16);
-  { const r = rng(21); let i = 0;
-    while (i < fixed) {
-      const z = 14 - r() * 250, near = r() < .5, s = r() < .5 ? -1 : 1, d = near ? 1.1 + r() * r() * 3.2 : 3 + r() * 17, x = pathX(z) + s * d;
+  // ---------- 高斯泼溅：草、花、树、青苔 ----------
+  const GRASS = small ? 20000 : 62000, SPAN = small ? 30 : 38, FIXED = small ? 750 : 1750, PLANT = 90, TREES = 84, MIST = 150, TN = small ? 420 : 900, MOSS = small ? 7000 : 17000, MINE = small ? 40000 : 110000, SPROUT = 200 * 16;
+  const at = {}; let MAX = 0; for (const [k, n] of [['grass', GRASS], ['moss', MOSS], ['mist', MIST], ['trees', TREES * TN], ['flowers', FIXED * FLOWER_MAX], ['plant', PLANT * FLOWER_MAX], ['mine', MINE], ['sprout', SPROUT]]) { at[k] = MAX; MAX += Math.ceil(n / 512) * 512; }
+  const cloud = createSplats({ gl, scene, uniforms: U, GROUND, max: MAX, grass: GRASS, span: SPAN }), used = { moss: 0, mist: 0, trees: 0, flowers: 0, plant: 0, mine: 0, sprout: 0 };
+  const ranges = () => cloud.ranges(Object.entries(used).map(([k, n]) => [at[k], at[k] + n]));
+  { const r = rng(7); for (let i = 0; i < GRASS; i++) cloud.seed(i, r(), r(), r(), r(), r()); }
+  { const r = rng(11); // 青苔：贴着地面的大高斯，把远处的山坡画得毛茸茸的
+    for (let i = 0; i < MOSS; i++) { const z = 16 - r() * 262, x = pathX(z) + (r() < .5 ? -1 : 1) * (.8 + r() * r() * 34), y = height(x, z), e = .3, n = [height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e)], l = Math.hypot(...n), N = n.map(v => v / l), t = r() * 6.28, k = .16 + r() * .34 + Math.abs(x - pathX(z)) * .012;
+      let A = [Math.cos(t), 0, Math.sin(t)]; const d = A[0] * N[0] + A[2] * N[2]; A = [A[0] - d * N[0], -d * N[1], A[2] - d * N[2]]; const q = Math.hypot(...A); A = A.map(v => v / q); const B = [N[1] * A[2] - N[2] * A[1], N[2] * A[0] - N[0] * A[2], N[0] * A[1] - N[1] * A[0]], c = r() * 255;
+      cloud.put(at.moss + i, x, y + .05, z, A, B, N, k, k * .5, k * .22, [c, r() < .2 ? 255 : 40, 0], .75, { x, y, z, sway: 0, tag: -2 }); } used.moss = MOSS; }
+  { const r = rng(31); for (let i = 0; i < MIST; i++) { const z = 6 - r() * 240, x = pathX(z) + (r() - .5) * 26, y = height(x, z) + .8 + r() * 5, k = 1.4 + r() * 2.2; cloud.put(at.mist + i, x, y, z, [1, 0, 0], [0, 1, 0], [0, 0, 1], k * 1.7, k * .6, k, [r() * 255, 0, 0], .05 + r() * .06, { x, y, z, sway: .4, tag: -3 }); } used.mist = MIST; }
+  { const r = rng(21); let i = 0, n = at.flowers;
+    while (i < FIXED) {
+      const z = 14 - r() * 250, near = r() < .55, s = r() < .5 ? -1 : 1, d = near ? 1.1 + r() * r() * 3.2 : 3 + r() * 14, x = pathX(z) + s * d;
       if (z < HOME_Z - .5 && z > HOME_Z - 10.5 && d < 8 && r() < .74) continue; // 给小精灵留出站的地方
       const patch = Math.sin(x * .5) * Math.cos(z * .4); if (!near && patch < -.1) continue;
       const kind = r() < .16 ? 6 : near ? [0, 2, 4, 1, 5, 0][r() * 6 | 0] : [3, 1, 0, 5, 2, 4, 3][Math.floor((patch + 1) * 2.6 + r() * 1.7) % 7];
-      flowers.set(i++, x, height(x, z) - .06, z, (kind === 3 ? .62 : .4) * (.65 + r() * .75), kind, r() < .5 ? -1 : 1, -9, 2);
-    } flowers.done(fixed); }
+      n += flower(cloud, n, x, height(x, z) - .05, z, (kind === 3 ? 1.25 : .82) * (.65 + r() * .75), kind, i * 7 + 3); i++;
+    } used.flowers = n - at.flowers; }
   let planted = 0;
-  const plant = (x, z, kind = Math.random() * 6 | 0) => { const i = fixed + planted++ % 160; flowers.set(i, x, height(x, z) - .05, z, .55 + Math.random() * .35, kind, Math.random() < .5 ? -1 : 1, U.uTime.value + Math.random() * .25, 2); flowers.done(Math.max(flowers.n, i + 1)); };
-
-  // 沿路的风景树（只在漫步的路段，不会混进你的树林）
-  const scenery = cards(treeTex, 90, .025);
-  { const r = rng(5); let n = 0; for (let i = 0; i < 74; i++) { const z = -4 - i * 1.95, s = i % 2 ? 1 : -1, d = 7.5 + r() * 15, x = pathX(z) + s * d; if (z < HOME_Z + 26) break; scenery.set(n++, x, height(x, z) - .2, z, 3.2 + r() * 2.6, r() * 8 | 0, r() < .5 ? -1 : 1, -9, 1.25); } scenery.done(n); }
+  const plant = (x, z, kind = Math.random() * 6 | 0) => { const i = at.plant + planted++ % PLANT * FLOWER_MAX, n = flower(cloud, i, x, height(x, z) - .05, z, 1.05 + Math.random() * .5, kind, Math.random() * 1e6 | 0, U.uTime.value + Math.random() * .25); for (let k = n; k < FLOWER_MAX; k++) cloud.put(i + k, 0, -99, 0, [1, 0, 0], [0, 1, 0], [0, 0, 1], 0, 0, 0, [0, 0, 0], 0, { x: 0, y: -99, z: 0 }); used.plant = Math.min(planted, PLANT) * FLOWER_MAX; cloud.flush(i, i + FLOWER_MAX); ranges(); };
+  // 沿路的树，近处两排高大，枝叶伸到小路上方；不会混进你的树林
+  { const r = rng(5); let n = at.trees; for (let i = 0; i < TREES; i++) { const z = -4 - i * 1.7, s = i % 2 ? 1 : -1, close = i % 5 < 2, d = close ? 5.4 + r() * 2.2 : 8.5 + r() * 14, x = pathX(z) + s * d; if (z < HOME_Z + 26) break; n += tree(cloud, n, x, height(x, z) - .2, z, (close ? 5.4 : 3.8) + r() * 3, 1600 + i * 4 + [1, 2, 0, 1, 3][i % 5], close ? TN : TN * .62 | 0); } used.trees = n - at.trees; }
 
   // 你的树林
-  const mine = cards(treeTex, 400, .03), sprouts = cards(flowerTex, 200, .12); let spots = [];
+  let spots = [];
   const growForest = ({ id, trees, saplings }, from) => {
-    const r = rng(hash(id)), nt = Math.min(trees, 400), ns = Math.min(saplings, 200); spots = [];
+    const r = rng(hash(id)), nt = Math.min(trees, 400), ns = Math.min(saplings, 200), each = Math.min(TN, Math.floor(MINE / Math.max(1, nt))); let n = at.mine; spots = [];
     for (let i = 0; i < nt; i++) {
-      const s = i % 2 ? 1 : -1, row = i / 2 | 0, z = HOME_Z - 9 - (row * 2.3 + r() * 1.6) % 46, d = 3.6 + (row * 3.1 + r() * 3) % 15, x = pathX(z) + s * d, seed = hash(`${id}:t${i}`);
-      const w = 2.3 + r() * 1.5; mine.set(i, x, height(x, z) - .15, z, w, kindOf(seed) + (r() < .5 ? 0 : 4), r() < .5 ? -1 : 1, i >= from ? U.uTime.value + .15 + Math.min(1.8, (i - from) * .05) : -9, 1.25); spots.push({ x, z, y: height(x, z) + w * .75, w });
+      const s = i % 2 ? 1 : -1, row = i / 2 | 0, z = HOME_Z - 9 - (row * 2.3 + r() * 1.6) % 46, d = 3.6 + (row * 3.1 + r() * 3) % 15, x = pathX(z) + s * d, w = 2.3 + r() * 1.5;
+      n += tree(cloud, n, x, height(x, z) - .15, z, w, hash(`${id}:t${i}`), each, { tag: i + 1, born: i >= from ? U.uTime.value + .15 + Math.min(1.8, (i - from) * .05) : -99 }); spots.push({ x, z, y: height(x, z) + w * .75, w });
     }
-    mine.done(nt);
-    for (let i = 0; i < ns; i++) { const z = HOME_Z - 5.5 - (i * 1.37 + r()) % 24, s = i % 2 ? 1 : -1, x = pathX(z) + s * (1.5 + r() * 2.2); sprouts.set(i, x, height(x, z) - .05, z, .62, 7, s, from === 0 ? U.uTime.value + .3 + i * .06 : -9, 2); }
-    sprouts.done(ns);
+    used.mine = n - at.mine; cloud.flush(at.mine, n); n = at.sprout;
+    for (let i = 0; i < ns; i++) { const z = HOME_Z - 5.5 - (i * 1.37 + r()) % 24, s = i % 2 ? 1 : -1, x = pathX(z) + s * (1.5 + r() * 2.2); n += flower(cloud, n, x, height(x, z) - .05, z, 1.1, 7, i + 9, from === 0 ? U.uTime.value + .3 + i * .06 : -99); }
+    used.sprout = n - at.sprout; cloud.flush(at.sprout, n); ranges();
   };
+  ranges();
 
   // ---------- 精灵：每门课一只。平时在草丛里蹦、追、躲猫猫，集合时站成一排 ----------
   // 每个形态一张图，四格依次是：正面、侧面（朝左）、背面、欢呼
@@ -217,7 +185,7 @@ export function createScene(canvas, { calm = false } = {}) {
   // ---------- 镜头 ----------
   const S = { walk: 0, time: 0, mode: 'walk', turn: 0, deep: 0 }, now = { z: 9, y: 3, time: 0, lift: 0, mx: 0, my: 0, turn: 0 }, ptr = { x: 0, y: 0, on: false };
   let W = 1, H = 1, on = true, raf = 0, last = 0, slow = 0, onHover = null, hot = -1;
-  const size = () => { W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight; gl.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 60 : 46; cam.updateProjectionMatrix(); };
+  const size = () => { W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight; gl.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 60 : 46; cam.updateProjectionMatrix(); cloud.resize(gl.domElement.width, gl.domElement.height, cam.fov); };
   const ray = new T.Raycaster(), v2 = new T.Vector2(), hit = new T.Vector3();
   const pick = (cx, cy) => { v2.set(cx / W * 2 - 1, 1 - cy / H * 2); ray.setFromCamera(v2, cam); const { origin: o, direction: d } = ray.ray; for (let t = 1.5; t < 60; t += .12 + t * .012) { hit.copy(d).multiplyScalar(t).add(o); if (hit.y < height(hit.x, hit.z)) return hit; } return null; };
   const paintTime = t => { const i = Math.min(1, Math.floor(t)), k = Math.min(1, t - i), a = DAY[i], b = DAY[i + 1]; for (const [u, n] of [['uTop', 'top'], ['uFog', 'hor'], ['uRoot', 'root'], ['uTip', 'tip'], ['uSun', 'sun'], ['uPath', 'path'], ['uTint', 'tint']]) U[u].value.copy(a[n]).lerp(b[n], k); U.uNight.value = a.night + (b.night - a.night) * k; };
@@ -229,18 +197,18 @@ export function createScene(canvas, { calm = false } = {}) {
     paintTime(now.time);
     const z = now.z, x = pathX(z), bob = calm ? 0 : Math.sin(z * 1.1) * .06;
     cam.position.set(x + now.mx * .7, height(x, z) + 2.15 + now.lift + bob - now.my * .25, z);
-    const lz = z - 13; cam.lookAt(pathX(lz) * .75 + x * .25 + now.mx * 2.4 + now.turn, height(pathX(lz), lz) + 2.7 + now.lift * .5 - now.my * 1.1, lz);
+    const lz = z - 13; cam.lookAt(pathX(lz) * .75 + x * .25 + now.mx * (S.mode === 'walk' ? 5.5 : 2.4) + now.turn, height(pathX(lz), lz) + 2.7 + now.lift * .5 - now.my * 1.1, lz);
     cam.updateMatrixWorld(); U.uOff.value.set(Math.round(x), Math.round(z - 20));
     if (ptr.on) { const p = pick(ptr.cx, ptr.cy); if (p) U.uMouse.value.lerp(p, snap ? 1 : 1 - Math.exp(-dt * 11)); }
-    if (S.mode !== 'walk' && ptr.on && onHover) { let best = -1, bd = 1e9; const p = new T.Vector3(); spots.forEach((s, i) => { p.set(s.x, s.y, s.z); const dist = p.distanceTo(cam.position); p.project(cam); const px = (p.x + 1) / 2 * W, py = (1 - p.y) / 2 * H, rad = s.w * .5 * H / dist * 1.1; if (p.z < 1 && Math.hypot(px - ptr.cx, py - ptr.cy) < rad && dist < bd) { bd = dist; best = i; } }); if (best !== hot) { hot = best; mine.m.material.uniforms.uHot.value = best; onHover(best, ptr); } }
-    moveElves(dt); gl.render(scene, cam);
+    if (S.mode !== 'walk' && ptr.on && onHover) { let best = -1, bd = 1e9; const p = new T.Vector3(); spots.forEach((s, i) => { p.set(s.x, s.y, s.z); const dist = p.distanceTo(cam.position); p.project(cam); const px = (p.x + 1) / 2 * W, py = (1 - p.y) / 2 * H, rad = s.w * .5 * H / dist * 1.1; if (p.z < 1 && Math.hypot(px - ptr.cx, py - ptr.cy) < rad && dist < bd) { bd = dist; best = i; } }); if (best !== hot) { hot = best; cloud.U.uHot.value = best; onHover(best, ptr); } }
+    moveElves(dt); cloud.U.uReveal.value = calm ? 1e3 : Math.min(1e3, cloud.U.uReveal.value + dt * (6 + cloud.U.uReveal.value * .9)); cloud.sort(cam, snap); gl.render(scene, cam);
   };
-  const loop = t => { raf = requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (dt > .034) slow++; else slow = Math.max(0, slow - .5); if (slow > 50 && ratio > .7) { slow = 0; ratio *= .8; gl.setPixelRatio(ratio); if (ratio < 1) blade.instanceCount = Math.floor(blade.instanceCount * .75); size(); } frame(dt); };
+  const loop = t => { raf = requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (dt > .034) slow++; else slow = Math.max(0, slow - .5); if (slow > 50 && ratio > .7) { slow = 0; ratio *= .8; gl.setPixelRatio(ratio); if (ratio < 1) cloud.grass = Math.floor(cloud.grass * .75); size(); } frame(dt); };
   const run = () => { cancelAnimationFrame(raf); if (on && !document.hidden) { if (calm) frame(.016, true); else { last = performance.now(); raf = requestAnimationFrame(loop); } } };
   const poke = () => { if (calm && on) frame(.016, true); };
-  addEventListener('resize', () => { size(); line(lined); poke(); }); document.addEventListener('visibilitychange', run);
+  addEventListener('resize', () => { size(); line(lined); if (on) poke(); else frame(.016, true); }); document.addEventListener('visibilitychange', run);
   addEventListener('pointermove', e => { ptr.cx = e.clientX; ptr.cy = e.clientY; ptr.on = true; if (!calm) { ptr.x = e.clientX / W * 2 - 1; ptr.y = e.clientY / H * 2 - 1; } }, { passive: true });
-  size(); run();
+  cloud.U.uReveal.value = calm ? 1e3 : 0; size(); run();
 
   return {
     walk(p) { S.mode = 'walk'; S.walk = p; S.time = Math.min(2, p * 2.15); poke(); },
@@ -250,7 +218,7 @@ export function createScene(canvas, { calm = false } = {}) {
     forest(f, from = Infinity) { growForest(f, calm ? Infinity : from); poke(); }, deep(d) { S.deep = Math.max(0, Math.min(1, d)); poke(); return S.deep; },
     bloom(cx, cy, n = 5) { const p = pick(cx, cy); if (!p) return false; const { x, z } = p; for (let i = 0; i < n; i++) plant(x + (Math.random() - .5) * 1.7, z + (Math.random() - .5) * 1.7); poke(); return true; },
     elves(list, fn) { setElves(list, fn); poke(); }, line(on) { line(on || calm); poke(); }, elfAt(x, y) { return (band.at || []).findIndex(p => Math.hypot(p.x - x, p.cy - y) < p.r); },
-    hover(fn) { onHover = fn; }, show(v) { if (on === v) return; on = v; canvas.style.visibility = v ? '' : 'hidden'; run(); },
-    snap() { frame(.016, true); }, state: now,
+    hover(fn) { onHover = fn; }, show(v) { if (on === v) return; if (!v && on) { cloud.U.uReveal.value = 1e3; frame(.016, true); } on = v; run(); },
+    snap() { frame(.016, true); }, tick(dt) { frame(dt); }, stats: () => ({ splats: cloud.n, sortMs: cloud.ms }), state: now,
   };
 }

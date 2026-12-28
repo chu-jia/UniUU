@@ -2,7 +2,9 @@
 
 从第一节课陪你到期末的学习网站。上传老师的课件，得到带页码的讲解和小测；听不懂就换成故事，或者匿名问同课同学；学习时间会长成一片树林。
 
-整个网站是一片可以走进去的 3D 花谷：草会被鼠标拨开，点草地会开花，往下滚动会从清晨走到星夜，学习得到的树就种在里面。
+界面默认英文，右上角可以切换中文。
+
+整个网站是一片用高斯泼溅渲染的 3D 花谷：草、花、树和光雾都是柔软的三维高斯，草会被鼠标拨开，点草地会开花，往下滚动会从清晨走到星夜，学习得到的树就种在里面。
 
 手机竖屏和电脑横屏都能用。电脑较慢时会自动降低画质；系统设置了「减少动态效果」时，动画会关闭。
 
@@ -64,8 +66,12 @@
 | `public/app.mjs` | 页面和按钮 |
 | `public/style.css` | 颜色和版式 |
 | `public/landing.mjs` | 首页的滚动漫步和互动小卡片 |
-| `public/scene.mjs` | 3D 花谷：地形、草、花、天空、镜头。改 `DAY` 可以换颜色 |
-| `public/paint.mjs` | 一笔一笔画花和树 |
+| `public/scene.mjs` | 3D 花谷：地形、天空、精灵、镜头，以及种什么、种在哪。改 `DAY` 可以换颜色 |
+| `public/splat.mjs` | 高斯泼溅渲染器：投影、排序、风和鼠标 |
+| `public/flora.mjs` | 用高斯堆出每一种花和树 |
+| `public/en.mjs` | 全部英文文案，左边中文、右边英文，改英文只改这里 |
+| `public/i18n.mjs` | 语言切换 |
+| `public/paint.mjs` | 画按钮和弹窗里的小树 |
 | `public/elf.mjs` | 小优助手和小精灵图片 |
 | `public/lists.mjs` | 学校和学期的下拉选项，加学校改这里 |
 | `public/img/` | 小精灵、小优和 logo 图片 |
@@ -87,4 +93,4 @@
 
 ## 第三方组件
 
-PDF.js（Apache 2.0）、fflate（MIT）、three.js（MIT）、得意黑字体（OFL 1.1）。许可证在 `public/vendor/`，全部素材来源见 [ASSETS.md](ASSETS.md)。
+PDF.js（Apache 2.0）、fflate（MIT）、three.js（MIT）、Fredoka、Nunito、Chiron GoRound TC 字体（OFL 1.1）。许可证在 `public/vendor/`，全部素材来源见 [ASSETS.md](ASSETS.md)。

@@ -1,5 +1,6 @@
 // 右下角的小精灵助手，和页面上会看人的小精灵
 import { h } from './fx.mjs';
+import { tr } from './i18n.mjs';
 
 export const spirit = (stage, pose = 'front', alt = '') => h('img.spirit', { src: `img/s${stage}-${pose}.webp`, alt, draggable: false });
 export const youyou = () => h('img.spirit', { src: 'img/youyou.webp', alt: '', draggable: false });
@@ -13,7 +14,7 @@ export function createHelper({ api, where, onError, demo }) {
     h('p.soft', {}, demo ? '预览版没有接 AI，小优只会回答关于这个网站和示例课的问题。' : '小优用的是 AI，可能会说错，重要内容请对照课件。'));
   const face = h('button.helper', { type: 'button', 'aria-expanded': 'false', 'aria-label': '小优助手，随时提问', onclick: () => toggle(panel.hidden) }, elf);
   const root = h('div.helper-box' + (demo ? '.lifted' : ''), {}, panel, face);
-  const bubble = m => [h('p.me.pre', {}, m.q), h('div.it', {}, h('p.pre', {}, m.a), m.go ? h('a.btn', { href: '#' + m.go.to, onclick: () => { if (innerWidth < 700) toggle(false); } }, m.go.label) : null)];
+  const bubble = m => [h('p.me.pre', {}, m.q), h('div.it', {}, h('p.pre', {}, tr(m.a)), m.go ? h('a.btn', { href: '#' + m.go.to, onclick: () => { if (innerWidth < 700) toggle(false); } }, m.go.label) : null)];
   const paint = list => { log.replaceChildren(...(list.length ? list.flatMap(bubble) : [h('div.it', {}, h('p', {}, '你好，我是小优。课上没懂的、不知道下一步学什么的，都可以问我。'))])); log.scrollTop = log.scrollHeight; };
   let loaded = false, working = false;
   async function toggle(show) {

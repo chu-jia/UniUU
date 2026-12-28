@@ -149,17 +149,17 @@ export function createCore({ state, save = () => {}, now = Date.now, ai = null, 
   // 不需要 AI 的问题直接用数据回答，省额度，也更准
   const known = (uid, q, loose) => {
     const w = weak(uid), mine = Object.values(S.courses).filter(c => c.uid === uid), is = (t, re) => q === t || (loose && re.test(q));
-    if (is(IDEAS[1], /错题|掌握|薄弱/)) return w.length ? { a: `错题本里还有这些知识点：${w.slice(0, 6).join('、')}。答对一次就会移出。`, go: { to: 'wrong', label: '去复习错题' } } : { a: '错题本是空的。做完小测，答错的题会自动放进去。' };
-    if (is(IDEAS[0], /接下来|下一步|学什么/)) {
+    if (is(IDEAS[1], /错题|掌握|薄弱|mistake|master|weak/i)) return w.length ? { a: `错题本里还有这些知识点：${w.slice(0, 6).join('、')}。答对一次就会移出。`, go: { to: 'wrong', label: '去复习错题' } } : { a: '错题本是空的。做完小测，答错的题会自动放进去。' };
+    if (is(IDEAS[0], /接下来|下一步|学什么|next|what should i/i)) {
       if (w.length) return { a: `先把错题里的「${w[0]}」补上，再学新的一节。`, go: { to: 'wrong', label: '去复习错题' } };
       for (const c of mine) for (const l of lessonsOf(c.id)) if (!l.quiz?.length || l.quiz.some(x => !x.done)) return { a: `「${c.name}」第 ${l.no} 节「${l.title}」的小测还没做完，从这里继续吧。`, go: { to: `lesson-${l.id}`, label: '继续学' } };
       return { a: mine.length ? '现有的课都学完了，可以上传下一节课的课件。' : '先加入一门课，再上传第一节课的课件。', go: { to: 'home', label: '去看课程' } };
     }
-    if (is(IDEAS[2], /树|计时/)) return { a: '点右上角的「计时」，学满 25 分钟就长出一棵树。回答同学的问题，对方点「有帮助」后，你会得到一棵小树苗。', go: { to: 'forest', label: '看我的树林' } };
+    if (is(IDEAS[2], /树|计时|tree|timer|sapling/i)) return { a: '点右上角的「计时」，学满 25 分钟就长出一棵树。回答同学的问题，对方点「有帮助」后，你会得到一棵小树苗。', go: { to: 'forest', label: '看我的树林' } };
     if (loose) {
-      if (/匿名|论坛|同学/.test(q)) return { a: '进入一门课，点「课程论坛」就能提问，默认匿名。同学看不到你是谁，网站后台有记录，用来处理举报。' };
-      if (/上传|课件|pdf|ppt/i.test(q)) return { a: '进入一门课，把 PDF 或 PPTX 拖到上传框里就行。扫描版课件暂时读不了。' };
-      const f = SAMPLE.faq.find(x => x.q === q) || (/什么是过拟合/.test(q) ? { a: `${SAMPLE.points[0].body}\n\n记住：${SAMPLE.points[0].key}` } : /过拟合/.test(q) ? SAMPLE.faq[0] : /验证集|测试集/.test(q) ? SAMPLE.faq[1] : /折/.test(q) ? SAMPLE.faq[2] : null);
+      if (/匿名|论坛|同学|anonym|forum|classmate/i.test(q)) return { a: '进入一门课，点「课程论坛」就能提问，默认匿名。同学看不到你是谁，网站后台有记录，用来处理举报。' };
+      if (/上传|课件|pdf|ppt|upload|slide/i.test(q)) return { a: '进入一门课，把 PDF 或 PPTX 拖到上传框里就行。扫描版课件暂时读不了。' };
+      const f = SAMPLE.faq.find(x => x.q === q) || (/什么是过拟合|what.*overfit/i.test(q) ? { a: `${SAMPLE.points[0].body}\n\n记住：${SAMPLE.points[0].key}` } : /过拟合|overfit/i.test(q) ? SAMPLE.faq[0] : /验证集|测试集|validation set|test set/i.test(q) ? SAMPLE.faq[1] : /折|fold/i.test(q) ? SAMPLE.faq[2] : null);
       if (f) return { a: f.a };
       return { a: '这个问题要接上 AI 我才能回答。现在我只会回答关于这个网站和示例课的问题，接入方法写在 README 里。' };
     }
