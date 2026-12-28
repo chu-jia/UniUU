@@ -310,5 +310,6 @@ main.page:has(.terms) { max-width: 1360px; } .terms { grid-template-columns: rep
 .account { display: grid; gap: 14px; padding: 24px 28px; border-radius: 44px 32px 48px 30px; background: rgba(255, 255, 255, .42); } .missing { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 14px 20px; border-radius: 30px 24px 32px 22px; background: rgba(255, 234, 170, .78); } .missing p { flex: 1 1 220px; font-size: 15px; line-height: 1.5; }
 .gatein form button.quiet { justify-self: center; }
 
-.tale { display: grid; gap: 14px; } .tale p:first-child { font-size: 18px; line-height: 1.6; }
+.tale { display: grid; gap: 14px; } .tale > p:first-child { font-size: 18px; line-height: 1.6; }
 .story > .tag { padding-right: 84px; } .story .punch, .key, .talk p { text-wrap: pretty; } .story .punch { text-wrap: balance; }
+.tale .key { background: rgba(255, 255, 255, .62); border-radius: 26px 20px 28px 18px; padding: 14px 20px; display: grid; gap: 4px; justify-self: stretch; } .tale .key p { font-size: 16.5px; line-height: 1.55; } .tale .punch { font-size: clamp(20px, 1.8vw, 27px); }
