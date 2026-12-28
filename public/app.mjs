@@ -76,7 +76,7 @@ function shell(current, body, kind) {
   if (!head) {
     const nav = h('nav.pill', { 'aria-label': '主导航' }, [['home', '课程'], ['wrong', '错题本'], ['forest', '树林'], ['me', '我']].map(([p, t]) => h('a', { href: '#' + p }, t)));
     const timer = h('button.timer', { onclick: toggleTimer }, h('canvas', { 'aria-hidden': 'true' }), h('span.num', {}, '计时'));
-    head = [demo ? h('div.demo', {}, '预览版：数据只存在你的浏览器里，没有接 AI，请用示例课体验。') : '', h('header.top', {}, h('a.brand', { href: '#home', 'aria-label': 'UniUU 首页' }, h('img', { src: 'img/logo.webp', alt: '' })), nav, h('div.side-tools', {}, langBtn(), timer))];
+    head = [demo ? h('div.demo', {}, '预览版：数据只存在你的浏览器里，没有接 AI，请用示例课体验。') : '', h('header.top', {}, h('a.brand', { href: '#home', 'aria-label': 'UniUU 首页' }, h('span.mark', {}, h('i'))), nav, h('div.side-tools', {}, langBtn(), timer))];
     slideNav = glide(nav, 'a', a => a.hasAttribute('aria-current')); head.nav = nav;
   }
   if (!helper) { helper = createHelper({ api, onError, demo, where: () => { const m = location.hash.match(/^#lesson-(.+)$/); return m ? { lid: m[1], page: view.page } : {}; } }); document.body.append(helper); }

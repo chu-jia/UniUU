@@ -58,7 +58,7 @@ export function landing(app, scene, form, langBtn) {
   const say = (t, p) => h('div.say', {}, h('h2', {}, exact(t).split(/(?<=[，？])/).map(x => h('span.nb', {}, x))), h('p', {}, p));
   const enter = () => document.getElementById('begin').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
   const stops = [
-    h('section.stop.hero', { id: 'top' }, h('div.logo', {}, h('img', { src: 'img/logo.webp', alt: 'UniUU' })), langBtn, floats, h('div.float.mascot', { 'data-d': -20 }, youyou()), h('div.mid', {}, word, h('p.lead', {}, '有你优优。从第一节课，陪你走到期末。'), h('button.light', { type: 'button', onclick: enter }, '开始走'), h('p.hint', {}, '往下滚动，或者点一点草地'))),
+    h('section.stop.hero', { id: 'top' }, h('div.logo', {}, h('span.mark', { role: 'img', 'aria-label': 'UniUU' }, h('i'))), langBtn, floats, h('div.float.mascot', { 'data-d': -20 }, youyou()), h('div.mid', {}, word, h('p.lead', {}, '有你优优。从第一节课，陪你走到期末。'), h('button.light', { type: 'button', onclick: enter }, '开始走'), h('p.hint', {}, '往下滚动，或者点一点草地'))),
     stop('explain', '', say('老师的课件，走着走着就懂了', '上传 PDF 或 PPT，每一页都换成听得懂的话，并且标出依据在第几页。'), cmp),
     stop('story', '.flip', say('没听懂，就换个讲法', '选一个你熟悉的世界，同一个知识点会变成那里的故事。最后再用要点卡收住。'), h('div', {}, face, worlds)),
     stop('grow', '', say('每一门课，养大一只小精灵', '你学得越多，它长得越大。平时它们在草丛里玩耍、躲猫猫，叫一声就会站成一排。'), h('div.evo', {}, stage, h('div.glass', {}, about, steps))),

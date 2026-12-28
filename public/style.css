@@ -204,7 +204,6 @@ select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmln
 @media (max-width: 860px) { main.open > div:first-child { transition: opacity .4s; } main.gathered > div:first-child { opacity: 0; pointer-events: none; } .forms { width: 62vw; } .mascot { width: 170px; margin-left: -85px; top: 63svh; } }
 /* 首屏大字用 logo 的字形，每个字母是 word.webp 里的一段（849×231） */
 .word { --u: calc(.58em / 231); gap: calc(14 * var(--u)); padding-block: .1em; } .word b { width: calc(var(--w) * var(--u)); height: calc(231 * var(--u)); background: url(img/word.webp) calc(var(--x) * var(--u) * -1) 0 / calc(849 * var(--u)) auto no-repeat; }
-.brand img, .logo img { background: #f7f1fe; padding-inline: 14px; box-sizing: content-box; }
 @media (min-width: 861px) { .word { padding-bottom: .16em; } }
 
 /* ---------- 雾：全站的面板都用同一种半透明材质，边缘向外化开，不再是一张张硬卡片 ---------- */
@@ -243,3 +242,7 @@ dialog { background: linear-gradient(160deg, rgba(253, 251, 255, .93), rgba(240,
 @media (max-width: 860px) { .hold { min-height: 58px; } .sheet { --edge: 24px; } }
 .f3 { right: 4vw; top: 58svh; } main.page { overflow-x: clip; }
 @media (max-width: 860px) { .walk + .pill { padding: 5px; } .walk + .pill a { flex: none; padding-inline: 7px; font-size: 13px; } .sitter { top: -104px; } main.page:has(.sitter) { padding-top: 116px; } }
+/* logo：透明底。彩色部分是图片，文字和笑脸用遮罩上色，深浅背景都看得清 */
+.mark { display: block; height: 32px; aspect-ratio: 698 / 225; background: url(img/logo.webp) center / contain no-repeat; opacity: .9; filter: drop-shadow(0 1px 5px rgba(16, 30, 66, .35)); transition: opacity .25s; } .mark i { display: block; height: 100%; background: currentColor; -webkit-mask: url(img/logo-ink.webp) center / contain no-repeat; mask: url(img/logo-ink.webp) center / contain no-repeat; }
+.brand:hover .mark { opacity: 1; } .logo { color: #fff; top: 32px; } .reading .brand { color: #2f2a73; } .reading .mark { filter: none; }
+@media (max-width: 860px) { .mark { height: 27px; } }

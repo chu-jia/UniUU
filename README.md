@@ -74,7 +74,7 @@
 | `public/paint.mjs` | 画按钮和弹窗里的小树 |
 | `public/elf.mjs` | 小优助手和小精灵图片 |
 | `public/lists.mjs` | 学校和学期的下拉选项，加学校改这里 |
-| `public/img/` | 小精灵、小优和 logo 图片 |
+| `public/img/` | 小精灵、小优和 logo 图片（logo 分彩色和文字两层） |
 | `public/fx.mjs` | 卡片倾斜、按钮染色、花瓣等小动画 |
 | `public/files.mjs` | 读取 PDF、PPTX 和照片 |
 | `public/sample.mjs` | 示例课内容 |
