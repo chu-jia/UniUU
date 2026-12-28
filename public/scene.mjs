@@ -1,0 +1,184 @@
+// UniUU 的山谷：草、花、树、天空。整个网站只有这一个场景，页面切换时镜头在里面移动。
+import * as T from './vendor/three.module.min.js';
+import { FLOWERS, paintTree, rng, hash, kindOf } from './paint.mjs';
+
+T.ColorManagement.enabled = false;
+
+// ---------- 地形：JS 和着色器用同一个公式 ----------
+const pathX = z => Math.sin(z * .07) * 4.5 + Math.sin(z * .031 + 1) * 4;
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const height = (x, z) => {
+  const d = Math.abs(x - pathX(z)), v = ss(1.3, 13, d);
+  const dome = Math.pow(Math.abs(Math.sin(x * .19 + z * .05 + 1.1) * Math.cos(z * .15 - x * .035)) + .0001, .55);
+  return v * (1.1 + 4.6 * dome + d * .13) + Math.sin(z * .09) * .5;
+};
+const GROUND = /* glsl */`
+  float pathX(float z){ return sin(z*.07)*4.5 + sin(z*.031+1.)*4.; }
+  float dome(vec2 p){ return pow(abs(sin(p.x*.19+p.y*.05+1.1)*cos(p.y*.15-p.x*.035))+.0001,.55); }
+  float height(vec2 p){ float d=abs(p.x-pathX(p.y)); float v=smoothstep(1.3,13.,d); return v*(1.1+4.6*dome(p)+d*.13)+sin(p.y*.09)*.5; }
+  float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+  float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+  uniform vec3 uRoot,uTip,uSun,uFog,uPath; uniform float uTime,uNight; uniform vec3 uMouse;
+  vec3 fogged(vec3 c,float d){ return mix(c,uFog,1.-exp(-pow(d*.0135,1.7))); }
+  vec3 moss(vec2 p){ float n=noise(p*.5)*.6+noise(p*2.3)*.4; float o=smoothstep(.18,.95,dome(p)); float d=abs(p.x-pathX(p.y));
+    vec3 c=mix(uRoot,mix(uRoot,uTip,.62),o*.8+n*.3); return mix(c,uPath*(.8+n*.4),(1.-smoothstep(.5,2.1,d))*.55); }`;
+
+// 一天的颜色：清晨、傍晚、星夜
+const DAY = [
+  { top: '#4f8fe8', hor: '#cfe6ff', root: '#0f4a3c', tip: '#9fdc7c', sun: '#fff2c9', path: '#e7c6d9', tint: '#ffffff', night: 0 },
+  { top: '#5a4bb8', hor: '#ffb59e', root: '#123c4a', tip: '#8fc79a', sun: '#ffb27a', path: '#f2a7c4', tint: '#ffdccf', night: .25 },
+  { top: '#080d33', hor: '#3a3f9c', root: '#07202f', tip: '#2f9a94', sun: '#8fb4ff', path: '#7a86ff', tint: '#8f9be0', night: 1 },
+].map(d => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v === 'string' ? new T.Color(v) : v])));
+
+const HOME_Z = -172; // 自己的树林从这里开始
+
+export function createScene(canvas, { calm = false } = {}) {
+  let gl;
+  try { gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { return null; }
+  const small = Math.min(innerWidth, innerHeight) < 620;
+  let ratio = Math.min(devicePixelRatio || 1, small ? 1.6 : 1.5);
+  gl.outputColorSpace = T.LinearSRGBColorSpace;
+  gl.setPixelRatio(ratio);
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(46, 1, .1, 260);
+  const U = { uTime: { value: 0 }, uNight: { value: 0 }, uMouse: { value: new T.Vector3(0, -99, 0) }, uRoot: { value: new T.Color() }, uTip: { value: new T.Color() }, uSun: { value: new T.Color() }, uFog: { value: new T.Color() }, uPath: { value: new T.Color() }, uTop: { value: new T.Color() }, uTint: { value: new T.Color() }, uOff: { value: new T.Vector2() } };
+  const mat = (o) => new T.ShaderMaterial({ uniforms: { ...U, ...(o.uniforms || {}) }, ...Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'uniforms')) });
+  const add = (g, m) => { const x = new T.Mesh(g, m); x.frustumCulled = false; scene.add(x); return x; };
+
+  // 天空
+  add(new T.SphereGeometry(230, 32, 20), mat({
+    side: T.BackSide, depthWrite: false,
+    vertexShader: 'varying vec3 d; void main(){ d=position/230.; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); }',
+    fragmentShader: `varying vec3 d; uniform vec3 uTop; ${GROUND}
+      float fbm(vec2 p){ return noise(p)*.5+noise(p*2.1)*.27+noise(p*4.3)*.15+noise(p*9.)*.08; }
+      void main(){ float y=max(d.y,0.); vec3 c=mix(uFog,uTop,pow(smoothstep(-.02,.62,d.y),.62));
+        vec2 q=d.xz/(y+.16); float f=fbm(q*1.1+vec2(uTime*.006,0.)); float b=fbm(q*vec2(3.,9.));
+        c=mix(c,mix(uSun,vec3(1.),.35),smoothstep(.5,.78,f+b*.12)*.55*smoothstep(.03,.2,y)*(1.-uNight*.8));
+        vec3 s=normalize(vec3(-.32,.3-uNight*.02,-1.)); float a=max(dot(normalize(d),s),0.); c+=uSun*(pow(a,10.)*.3+pow(a,900.)*.9);
+        vec2 g=floor(vec2(atan(d.x,-d.z)*210.,d.y*260.)); float st=step(.997,hash(g))*smoothstep(.5,.1,length(fract(vec2(atan(d.x,-d.z)*210.,d.y*260.))-.5))*uNight*smoothstep(.06,.4,d.y); c+=st*(.55+.45*sin(uTime*2.+hash(g+3.)*40.));
+        gl_FragColor=vec4(c,1.); }`,
+  })).renderOrder = -1;
+
+  // 地面
+  const ground = new T.PlaneGeometry(150, 130, small ? 150 : 240, small ? 130 : 210); ground.rotateX(-Math.PI / 2);
+  add(ground, mat({
+    vertexShader: `uniform vec2 uOff; varying vec3 w; ${GROUND} void main(){ vec2 p=position.xz+uOff; w=vec3(p.x,height(p),p.y); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
+    fragmentShader: `varying vec3 w; ${GROUND} void main(){ float e=.12; vec3 n=normalize(vec3(height(w.xz-vec2(e,0.))-height(w.xz+vec2(e,0.)),2.*e,height(w.xz-vec2(0.,e))-height(w.xz+vec2(0.,e))));
+      float l=max(dot(n,normalize(vec3(-.45,.75,-.35))),0.); vec3 c=moss(w.xz)*(.5+.62*l)+uSun*pow(l,6.)*.06; float s=noise(w.xz*vec2(16.,5.)); c*=.86+s*.28; gl_FragColor=vec4(fogged(c,length(w-cameraPosition)),1.); }`,
+  }));
+
+  // 草：固定数量，跟着镜头循环铺开，鼠标经过会被拨开
+  const N = small ? 26000 : 78000, SPAN = small ? 40 : 54;
+  const blade = new T.InstancedBufferGeometry();
+  blade.setAttribute('position', new T.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -.72, .45, 0, .72, .45, 0, 0, 1, 0], 3)); blade.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4]);
+  { const r = rng(7), a = new Float32Array(N * 4); for (let i = 0; i < N * 4; i++) a[i] = r(); blade.setAttribute('seed', new T.InstancedBufferAttribute(a, 4)); blade.instanceCount = N; }
+  add(blade, mat({
+    side: T.DoubleSide, uniforms: { uSpan: { value: SPAN } },
+    vertexShader: `attribute vec4 seed; uniform vec2 uOff; uniform float uSpan; varying vec3 c; varying float k; ${GROUND}
+      void main(){ vec2 o=uOff-uSpan*.5; vec2 p=seed.xy*uSpan; p=mod(p-o,uSpan)+o; float d=abs(p.x-pathX(p.y)); float far=length(p-cameraPosition.xz);
+        float h=(.2+seed.z*.42)*(.35+.65*smoothstep(.7,2.4,d))*(1.-smoothstep(uSpan*.36,uSpan*.5,far)); vec3 b=vec3(p.x,height(p),p.y);
+        float a=seed.w*6.283; vec2 side=vec2(cos(a),sin(a)); float t=position.y;
+        float wind=sin(uTime*1.3+p.x*.35+p.y*.22)*.5+sin(uTime*2.7+p.x*.9)*.2; vec2 lean=vec2(.55,.2)*wind*.35+vec2(sin(a*3.),cos(a*5.))*.3;
+        vec2 m=p-uMouse.xz; float md=length(m)+.001; lean+=m/md*smoothstep(2.6,0.,md)*1.7;
+        vec3 w=b; w.xz+=side*position.x*(.02+.0016*far)+lean*t*t*h; w.y+=t*h*(1.-.35*min(1.,dot(lean,lean)));
+        c=mix(moss(p),mix(uTip,uSun,.12+seed.z*.2),t*(.35+.5*seed.z)); c+=uSun*smoothstep(2.4,0.,md)*t*.16; k=far; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
+    fragmentShader: `varying vec3 c; varying float k; ${GROUND} void main(){ gl_FragColor=vec4(fogged(c,k),1.); }`,
+  }));
+
+  // ---------- 贴图 ----------
+  const atlas = (cols, rows, w, h, draw) => { const c = document.createElement('canvas'); c.width = cols * w; c.height = rows * h; const x = c.getContext('2d'); for (let i = 0; i < cols * rows; i++) { x.save(); x.translate(i % cols * w, (i / cols | 0) * h); x.beginPath(); x.rect(0, 0, w, h); x.clip(); draw(x, i); x.restore(); } const t = new T.CanvasTexture(c); t.colorSpace = T.NoColorSpace; t.anisotropy = 4; return t; };
+  const flowerTex = atlas(4, 2, 256, 512, (x, i) => FLOWERS[i](x, rng(i * 91 + 5)));
+  const treeSeeds = [0, 1, 2, 3, 4, 5, 6, 7].map(i => i * 4 + i % 4 + 400 * 4);
+  const treeTex = atlas(4, 2, 512, 640, (x, i) => paintTree(x, treeSeeds[i]));
+
+  // 立牌：花和树都是会摇的画，永远面向镜头
+  const cards = (tex, max, sway) => {
+    const g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(1, 1, 1, 5); q.translate(0, .5, 0); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
+    const at = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4), look = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4); g.setAttribute('at', at); g.setAttribute('look', look); g.instanceCount = 0;
+    const m = add(g, mat({
+      transparent: false, alphaToCoverage: true, uniforms: { uTex: { value: tex }, uHot: { value: -1 }, uSway: { value: sway } }, side: T.DoubleSide,
+      vertexShader: `attribute vec4 at,look; uniform float uSway,uHot; varying vec2 v; varying float k,hot; ${GROUND}
+        // at: xyz + 宽；look: 图案编号、左右翻转、长出的时间、高宽比
+        void main(){ float age=max(uTime-look.z,0.); float g=age>3.?1.:1.-exp(-age*3.2)*cos(age*7.5); vec3 b=at.xyz; float t=position.y;
+          vec2 view=normalize(cameraPosition.xz-b.xz); vec2 side=vec2(view.y,-view.x); float ph=b.x*1.7+b.z*.9; hot=abs(uHot-float(gl_InstanceID))<.5?1.:0.;
+          float s=(sin(uTime*1.1+ph)*.5+sin(uTime*2.3+ph*2.)*.18)*uSway+hot*sin(uTime*13.)*.05; vec2 m=b.xz-uMouse.xz; float md=length(m)+.01; s+=dot(m/md,side)*smoothstep(2.8,0.,md)*uSway*3.2;
+          vec3 w=b; float W=at.w*g; w.xz+=side*(position.x*W+s*t*t*W*look.w); w.y+=t*W*look.w*(1.+hot*.05);
+          v=vec2((mod(look.x,4.)+(look.y>0.?uv.x:1.-uv.x))/4.,(uv.y+(look.x<3.5?1.:0.))/2.); k=length(w-cameraPosition); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
+      fragmentShader: `uniform sampler2D uTex; uniform vec3 uTint; varying vec2 v; varying float k,hot; ${GROUND}
+        void main(){ vec4 t=texture2D(uTex,v); float a=t.a; a=(a-.45)/max(fwidth(a),.0001)+.5; if(a<.05) discard; vec3 c=t.rgb/max(t.a,.3);
+          float lum=dot(c,vec3(.3,.6,.1)); c=mix(c*uTint,c*(.5+lum*.9),uNight*.62); c+=hot*.16; gl_FragColor=vec4(fogged(c,k*mix(.8,.55,uNight)),clamp(a,0.,1.)); }`,
+    }));
+    return { m, at, look, n: 0, max, set(i, x, y, z, w, kind, flip, born, asp) { at.setXYZW(i, x, y, z, w); look.setXYZW(i, kind, flip, born, asp); }, done(n) { this.n = n; g.instanceCount = n; at.needsUpdate = look.needsUpdate = true; } };
+  };
+  const fixed = small ? 900 : 1900, flowers = cards(flowerTex, fixed + 160, .16);
+  { const r = rng(21); let i = 0;
+    while (i < fixed) {
+      const z = 14 - r() * 250, near = r() < .5, s = r() < .5 ? -1 : 1, d = near ? 1.1 + r() * r() * 3.2 : 3 + r() * 17, x = pathX(z) + s * d;
+      const patch = Math.sin(x * .5) * Math.cos(z * .4); if (!near && patch < -.1) continue;
+      const kind = r() < .16 ? 6 : near ? [0, 2, 4, 1, 5, 0][r() * 6 | 0] : [3, 1, 0, 5, 2, 4, 3][Math.floor((patch + 1) * 2.6 + r() * 1.7) % 7];
+      flowers.set(i++, x, height(x, z) - .06, z, (kind === 3 ? .62 : .4) * (.65 + r() * .75), kind, r() < .5 ? -1 : 1, -9, 2);
+    } flowers.done(fixed); }
+  let planted = 0;
+  const plant = (x, z, kind = Math.random() * 6 | 0) => { const i = fixed + planted++ % 160; flowers.set(i, x, height(x, z) - .05, z, .55 + Math.random() * .35, kind, Math.random() < .5 ? -1 : 1, U.uTime.value + Math.random() * .25, 2); flowers.done(Math.max(flowers.n, i + 1)); };
+
+  // 沿路的风景树（只在漫步的路段，不会混进你的树林）
+  const scenery = cards(treeTex, 90, .025);
+  { const r = rng(5); let n = 0; for (let i = 0; i < 74; i++) { const z = -4 - i * 1.95, s = i % 2 ? 1 : -1, d = 7.5 + r() * 15, x = pathX(z) + s * d; if (z < HOME_Z + 26) break; scenery.set(n++, x, height(x, z) - .2, z, 3.2 + r() * 2.6, r() * 8 | 0, r() < .5 ? -1 : 1, -9, 1.25); } scenery.done(n); }
+
+  // 你的树林
+  const mine = cards(treeTex, 400, .03), sprouts = cards(flowerTex, 200, .12); let spots = [];
+  const growForest = ({ id, trees, saplings }, from) => {
+    const r = rng(hash(id)), nt = Math.min(trees, 400), ns = Math.min(saplings, 200); spots = [];
+    for (let i = 0; i < nt; i++) {
+      const s = i % 2 ? 1 : -1, row = i / 2 | 0, z = HOME_Z - 9 - (row * 2.3 + r() * 1.6) % 46, d = 3.6 + (row * 3.1 + r() * 3) % 15, x = pathX(z) + s * d, seed = hash(`${id}:t${i}`);
+      const w = 2.3 + r() * 1.5; mine.set(i, x, height(x, z) - .15, z, w, kindOf(seed) + (r() < .5 ? 0 : 4), r() < .5 ? -1 : 1, i >= from ? U.uTime.value + .15 + Math.min(1.8, (i - from) * .05) : -9, 1.25); spots.push({ x, z, y: height(x, z) + w * .75, w });
+    }
+    mine.done(nt);
+    for (let i = 0; i < ns; i++) { const z = HOME_Z - 5.5 - (i * 1.37 + r()) % 24, s = i % 2 ? 1 : -1, x = pathX(z) + s * (1.5 + r() * 2.2); sprouts.set(i, x, height(x, z) - .05, z, .62, 7, s, from === 0 ? U.uTime.value + .3 + i * .06 : -9, 2); }
+    sprouts.done(ns);
+  };
+
+  // 萤火虫
+  const F = small ? 90 : 240, fg = new T.BufferGeometry(); { const r = rng(3), p = new Float32Array(F * 3); for (let i = 0; i < p.length; i++) p[i] = r(); fg.setAttribute('position', new T.BufferAttribute(p, 3)); }
+  const flies = new T.Points(fg, mat({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uPx: { value: ratio } },
+    vertexShader: `uniform vec2 uOff; uniform float uPx; varying float a; ${GROUND} void main(){ vec2 o=uOff-17.; vec2 p=mod(position.xz*34.-o+vec2(sin(uTime*.3+position.y*40.),cos(uTime*.23+position.x*50.))*1.4,34.)+o; vec3 w=vec3(p.x,height(p)+.5+position.y*3.4+sin(uTime*.6+position.x*30.)*.4,p.y); a=(.35+.65*sin(uTime*1.6+position.x*90.))*(.3+.7*uNight); vec4 m=viewMatrix*vec4(w,1.); gl_PointSize=uPx*70./max(1.,-m.z); gl_Position=projectionMatrix*m; }`,
+    fragmentShader: `varying float a; uniform vec3 uSun; uniform float uNight; void main(){ float d=length(gl_PointCoord-.5)*2.; float g=pow(max(0.,1.-d),3.)+smoothstep(.22,.1,d)*.7; gl_FragColor=vec4(mix(uSun,vec3(1.,.93,.55),uNight),1.)*g*max(a,0.); }` })); flies.frustumCulled = false; scene.add(flies);
+
+  // ---------- 镜头 ----------
+  const S = { walk: 0, time: 0, mode: 'walk', turn: 0, deep: 0 }, now = { z: 9, y: 3, time: 0, lift: 0, mx: 0, my: 0, turn: 0 }, ptr = { x: 0, y: 0, on: false };
+  let W = 1, H = 1, on = true, raf = 0, last = 0, slow = 0, onHover = null, hot = -1;
+  const size = () => { W = innerWidth; H = innerHeight; gl.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 60 : 46; cam.updateProjectionMatrix(); };
+  const ray = new T.Raycaster(), v2 = new T.Vector2(), hit = new T.Vector3();
+  const pick = (cx, cy) => { v2.set(cx / W * 2 - 1, 1 - cy / H * 2); ray.setFromCamera(v2, cam); const { origin: o, direction: d } = ray.ray; for (let t = 1.5; t < 60; t += .12 + t * .012) { hit.copy(d).multiplyScalar(t).add(o); if (hit.y < height(hit.x, hit.z)) return hit; } return null; };
+  const paintTime = t => { const i = Math.min(1, Math.floor(t)), k = Math.min(1, t - i), a = DAY[i], b = DAY[i + 1]; for (const [u, n] of [['uTop', 'top'], ['uFog', 'hor'], ['uRoot', 'root'], ['uTip', 'tip'], ['uSun', 'sun'], ['uPath', 'path'], ['uTint', 'tint']]) U[u].value.copy(a[n]).lerp(b[n], k); U.uNight.value = a.night + (b.night - a.night) * k; };
+  const frame = (dt, snap) => {
+    const e = snap ? 1 : 1 - Math.exp(-dt * 3.2), goal = S.mode === 'walk' ? 9 - S.walk * 150 : S.mode === 'forest' ? HOME_Z + 5 - S.deep * 36 : HOME_Z + 1.5;
+    now.z += (goal - now.z) * (Math.abs(goal - now.z) > 60 && S.mode !== 'walk' ? 1 : e); now.time += (S.time - now.time) * e; now.lift += ((S.mode === 'forest' ? 2.6 : S.mode === 'home' ? 1.2 : 0) - now.lift) * e;
+    now.mx += (ptr.x - now.mx) * e; now.my += (ptr.y - now.my) * e; now.turn += (S.turn - now.turn) * e;
+    if (!calm) U.uTime.value += dt;
+    paintTime(now.time);
+    const z = now.z, x = pathX(z), bob = calm ? 0 : Math.sin(z * 1.1) * .06;
+    cam.position.set(x + now.mx * .7, height(x, z) + 2.15 + now.lift + bob - now.my * .25, z);
+    const lz = z - 13; cam.lookAt(pathX(lz) * .75 + x * .25 + now.mx * 2.4 + now.turn, height(pathX(lz), lz) + 2.7 + now.lift * .5 - now.my * 1.1, lz);
+    cam.updateMatrixWorld(); U.uOff.value.set(Math.round(x), Math.round(z - 20));
+    if (ptr.on) { const p = pick(ptr.cx, ptr.cy); if (p) U.uMouse.value.lerp(p, snap ? 1 : 1 - Math.exp(-dt * 11)); }
+    if (S.mode !== 'walk' && ptr.on && onHover) { let best = -1, bd = 1e9; const p = new T.Vector3(); spots.forEach((s, i) => { p.set(s.x, s.y, s.z); const dist = p.distanceTo(cam.position); p.project(cam); const px = (p.x + 1) / 2 * W, py = (1 - p.y) / 2 * H, rad = s.w * .5 * H / dist * 1.1; if (p.z < 1 && Math.hypot(px - ptr.cx, py - ptr.cy) < rad && dist < bd) { bd = dist; best = i; } }); if (best !== hot) { hot = best; mine.m.material.uniforms.uHot.value = best; onHover(best, ptr); } }
+    gl.render(scene, cam);
+  };
+  const loop = t => { raf = requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; if (dt > .034) slow++; else slow = Math.max(0, slow - .5); if (slow > 50 && ratio > .7) { slow = 0; ratio *= .8; gl.setPixelRatio(ratio); if (ratio < 1) blade.instanceCount = Math.floor(blade.instanceCount * .75); size(); } frame(dt); };
+  const run = () => { cancelAnimationFrame(raf); if (on && !document.hidden) { if (calm) frame(.016, true); else { last = performance.now(); raf = requestAnimationFrame(loop); } } };
+  const poke = () => { if (calm && on) frame(.016, true); };
+  addEventListener('resize', () => { size(); poke(); }); document.addEventListener('visibilitychange', run);
+  addEventListener('pointermove', e => { ptr.cx = e.clientX; ptr.cy = e.clientY; ptr.on = true; if (!calm) { ptr.x = e.clientX / W * 2 - 1; ptr.y = e.clientY / H * 2 - 1; } }, { passive: true });
+  size(); run();
+
+  return {
+    walk(p) { S.mode = 'walk'; S.walk = p; S.time = Math.min(2, p * 2.15); poke(); },
+    stay(mode) { S.mode = mode; S.deep = 0; const h = new Date().getHours(); S.time = h >= 7 && h < 16 ? .25 : h >= 16 && h < 19 ? 1 : h >= 5 && h < 7 ? .8 : 1.75; poke(); },
+    time(t) { S.time = t; poke(); }, turn(t) { S.turn = t; poke(); },
+    // from：从第几棵开始播放长出来的动画，不填就直接显示
+    forest(f, from = Infinity) { growForest(f, calm ? Infinity : from); poke(); }, deep(d) { S.deep = Math.max(0, Math.min(1, d)); poke(); return S.deep; },
+    bloom(cx, cy, n = 5) { const p = pick(cx, cy); if (!p) return false; const { x, z } = p; for (let i = 0; i < n; i++) plant(x + (Math.random() - .5) * 1.7, z + (Math.random() - .5) * 1.7); poke(); return true; },
+    hover(fn) { onHover = fn; }, show(v) { if (on === v) return; on = v; canvas.style.visibility = v ? '' : 'hidden'; run(); },
+    snap() { frame(.016, true); }, state: now,
+  };
+}

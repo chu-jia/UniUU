@@ -1,23 +1,13 @@
 import { api, connect, session, demo } from './api.mjs';
-import { drawTree, drawForest, fit, hash } from './trees.mjs';
+import { treeIcon, hash, rng, FLOWERS } from './paint.mjs';
+import { h, calm, glide, burstAt, shake } from './fx.mjs';
+import { createScene } from './scene.mjs';
+import { landing } from './landing.mjs';
 import { readSlides, readPhoto, openPdf, pdfStore } from './files.mjs';
 
 // ---------- 小工具 ----------
 const app = document.getElementById('app');
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
-function h(tag, props = {}, ...kids) {
-  const [name, ...cls] = tag.split('.');
-  const el = document.createElement(name || 'div');
-  if (cls.length) el.className = cls.join(' ');
-  for (const [k, v] of Object.entries(props || {})) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k in el && !k.startsWith('aria') && k !== 'list' && k !== 'form') el[k] = v;
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  el.append(...kids.flat(9).filter(x => x !== null && x !== undefined && x !== false));
-  return el;
-}
+const scene = createScene(document.getElementById('valley'), { calm: calm.matches });
 let toastTimer;
 const toast = m => { const t = document.getElementById('toast'); t.textContent = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.textContent = ''; }, 4200); };
 // 按钮工作时显示「正在…」，失败时把原因告诉用户
@@ -58,68 +48,65 @@ function paintTimer() {
   b.classList.toggle('on', clock.running);
   b.querySelector('.num').textContent = clock.running || ms > 0 ? `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}` : '计时';
   b.setAttribute('aria-label', clock.running ? '暂停计时' : ms > 0 ? '继续计时' : '开始计时，学满 25 分钟得 1 棵树');
-  const { ctx } = fit(b.querySelector('canvas'));
-  const seed = hash(`${me.id}:t${me.trees}`);
-  drawTree(ctx, 17, 34, 42, seed, 1, 'tree', .38);
-  if (ms > 0) drawTree(ctx, 17, 34, 42, seed, ms / clock.need);
+  const step = Math.floor(ms / clock.need * 60); if (b.dataset.step !== `${me.trees}/${step}`) { b.dataset.step = `${me.trees}/${step}`; treeIcon(b.querySelector('canvas'), hash(`${me.id}:t${me.trees}`), ms / clock.need, true); }
 }
 const toggleTimer = busy(null, async () => { const t = await api(clock.running ? 'timer.pause' : 'timer.start'); afterTimer(t); if (!t.grew) toast(t.running ? '开始计时，学满 25 分钟得 1 棵树。' : '已暂停，进度会保留。'); });
 function grewBox() {
+  scene?.forest(me, me.trees - 1);
   modal('一棵树长成了', close => {
-    const c = h('canvas', { style: 'width:100%;height:260px', 'aria-hidden': 'true' });
-    requestAnimationFrame(() => { const { ctx, w } = fit(c); drawTree(ctx, w / 2, 255, 250, hash(`${me.id}:t${me.trees - 1}`)); });
-    return h('div', {}, c, h('p', {}, `你学满了 25 分钟，树林里现在有 ${me.trees} 棵树。还要继续学吗？`), h('p', {}, '\u00a0'), h('div.row', {},
+    const c = h('canvas', { style: 'width:100%;height:300px', 'aria-hidden': 'true' }), seed = hash(`${me.id}:t${me.trees - 1}`), t0 = performance.now();
+    const paint = t => { const k = calm.matches ? 1 : Math.min(1, (t - t0) / 1900); treeIcon(c, seed, k); if (k < 1 && c.isConnected) requestAnimationFrame(paint); else burstAt(c); };
+    requestAnimationFrame(paint);
+    return h('div', {}, c, h('p', {}, `你学满了 25 分钟，山谷里现在有 ${me.trees} 棵你的树。还要继续学吗？`), h('p', {}, '\u00a0'), h('div.row', {},
       h('button.main', { onclick: busy('正在开始', async () => { afterTimer(await api('timer.start')); close(); }) }, '再种一棵'),
       h('button', { onclick: () => { close(); if (/^#?(home|forest)?$/.test(location.hash)) route(); } }, '休息一下')));
   });
 }
 
 // ---------- 外壳 ----------
-function shell(current, body, wide) {
-  const link = (p, t, id) => h('a', { href: '#' + p, 'aria-current': current === id ? 'page' : null }, t);
-  app.replaceChildren(
-    demo ? h('div.demo', {}, '这是预览版：数据只存在你的浏览器里，没有接 AI。请用示例课体验完整流程。') : '',
-    h('header.top', {}, h('a.brand', { href: '#home' }, 'UniUU'),
-      h('nav', { 'aria-label': '主导航' }, link('home', '课程', 'home'), link('wrong', '错题本', 'wrong'), link('forest', '树林', 'forest'), link('me', '我', 'me')),
-      h('button.timer', { onclick: toggleTimer }, h('canvas', { 'aria-hidden': 'true' }), h('span.num', {}, '计时'))),
-    h(wide ? 'main.wide' : 'main', {}, body));
-  paintTimer();
+// kind：不填是白纸页，'open' 是直接浮在山谷上，'read' 是安静的学习页
+let head = null, slideNav = null, leaveLanding = null;
+function shell(current, body, kind) {
+  leaveLanding?.(); leaveLanding = null;
+  if (!head) {
+    const nav = h('nav.pill', { 'aria-label': '主导航' }, [['home', '课程'], ['wrong', '错题本'], ['forest', '树林'], ['me', '我']].map(([p, t]) => h('a', { href: '#' + p }, t)));
+    head = [demo ? h('div.demo', {}, '预览版：数据只存在你的浏览器里，没有接 AI，请用示例课体验。') : '', h('header.top', {}, h('a.brand', { href: '#home' }, 'UniUU'), nav,
+      h('button.timer', { onclick: toggleTimer }, h('canvas', { 'aria-hidden': 'true' }), h('span.num', {}, '计时')))];
+    slideNav = glide(nav, 'a', a => a.hasAttribute('aria-current')); head.nav = nav;
+  }
+  head.nav.querySelectorAll('a').forEach(a => { if (a.hash === '#' + current) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.body.classList.toggle('reading', kind === 'read'); scene?.show(kind !== 'read');
+  const main = kind === 'read' ? h('main.wide', {}, body) : kind === 'open' ? h('main.open', {}, body) : h('main.page', {}, h('div.sheet', {}, body));
+  if (head[1].isConnected) app.lastChild.replaceWith(main); else app.replaceChildren(...head, main);
+  if (kind !== 'open' || current !== 'forest') { scene?.stay('home'); scene?.hover(null); document.querySelector('.tip')?.remove(); }
+  slideNav(); paintTimer();
 }
 
 function gate() {
-  const c = h('canvas', { 'aria-hidden': 'true' });
+  head = null; document.body.classList.remove('reading'); scene?.show(true); leaveLanding?.();
   const f = h('form', { onsubmit: busy('正在进入', async e => {
     const v = values(e.target);
     session.set((await api('signup', { nick: v.nick, publicForest: v.see === 'all' })).token);
-    me = await api('me'); await api('course.sample'); setClock(me.timer); location.hash = 'home'; route();
+    me = await api('me'); await api('course.sample'); setClock(me.timer); scene?.forest(me); history.replaceState(null, '', '#home'); scrollTo(0, 0); route();
   }) },
+  h('h2', { style: 'font-size:38px' }, '走进你的山谷'),
   field('昵称（同学会看到，不要用真名）', { name: 'nick', id: 'nick', required: true, maxLength: 16, autocomplete: 'off', placeholder: '例如：熬夜的小林' }),
   field('谁能参观你的树林', { name: 'see', id: 'see' }, 'select'),
-  h('button.main', {}, '进入 UniUU'));
+  h('button.main', {}, '进入 UniUU'), demo ? h('p.soft', {}, '这是预览版，数据只存在你的浏览器里。') : null);
   f.elements.see.append(h('option', { value: 'all' }, '所有人：只显示昵称和树的数量'), h('option', { value: 'me' }, '只有我自己'));
-  app.replaceChildren(h('div.gate', {}, h('div.sky', {}, c, h('div.brand', {}, 'UniUU')),
-    h('div.in', {}, h('h1', {}, h('span.nb', {}, '有你优优，'), h('span.nb', {}, '从第一节课'), h('span.nb', {}, '陪你到期末')), h('p', {}, '上传老师的课件，得到讲解和小测。听不懂就换个讲法，或者匿名问同课的同学。学习的时间，会长成一片树林。'), f, demo ? h('p.soft', {}, '这是预览版，数据只存在你的浏览器里。') : null)));
-  const paint = p => { const { ctx, w, h: H } = fit(c), s = Math.min(w * .9, H * .82); drawTree(ctx, w * .5, H * .99, s, 20261, p); };
-  const t0 = performance.now(), dur = 2600;
-  const step = t => { if (!c.isConnected) return; const k = Math.min(1, (t - t0) / dur); paint(1 - (1 - k) ** 2); if (k < 1) requestAnimationFrame(step); };
-  if (calm.matches) paint(1); else requestAnimationFrame(step);
-  redraw = () => paint(1);
+  const l = landing(app, scene, f); leaveLanding = l.end; redraw = l.draw;
 }
 
 // ---------- 课程 ----------
+const flower = id => { const c = h('canvas', { width: 256, height: 512, 'aria-hidden': 'true' }), k = Math.abs(hash(id)); FLOWERS[k % 6](c.getContext('2d'), rng(k)); return c; };
 async function home() {
   const [cs, fresh] = await Promise.all([api('courses'), api('me')]);
-  me = fresh;
-  const c = h('canvas', { 'aria-hidden': 'true' });
+  me = fresh; scene?.forest(me);
   shell('home', [
-    h('div.row.split', {}, h('h1', {}, `${me.nick}，今天学哪门课？`), h('button.main', { onclick: newCourse }, '加入一门课')),
-    h('div.courses', {}, cs.map(c => h('a.course', { href: '#course-' + c.id }, h('h2', {}, c.name), h('p.soft', {}, `${c.school}，${c.code}，${c.term}`),
-      h('p', {}, `${c.lessons.length} 节课${c.wrong ? `，${c.wrong} 道错题待复习` : ''}`), c.exam ? h('p.soft', {}, daysTo(c.exam)) : null))),
-    cs.length === 0 ? h('p', {}, '还没有课程。点「加入一门课」，填学校和课程码就能开始。') : null,
-    h('a.forest.mini', { href: '#forest', 'aria-label': `我的树林，${me.trees} 棵树，${me.saplings} 棵小树苗` }, c, h('div.sum', {}, h('p.t', {}, h('span.num', {}, me.trees), '棵树'), h('p.s', {}, h('span.num', {}, me.saplings), '棵小树苗')),
-      me.trees + me.saplings ? null : h('p.hint', {}, '按下右上角的「计时」，学满 25 分钟，这里就会长出第一棵树。')),
-  ]);
-  redraw = () => drawForest(c, me); redraw();
+    h('div', {}, h('h1', {}, `${me.nick}，今天学哪门课？`), h('p.count', {}, me.trees + me.saplings ? h('a', { href: '#forest' }, `山谷里有你的 ${me.trees} 棵树，${me.saplings} 棵小树苗`) : '山谷还空着。点右上角的「计时」，学满 25 分钟就长出第一棵树。')),
+    h('div.courses', {}, cs.map(c => h('a.course', { href: '#course-' + c.id, 'data-tilt': true }, flower(c.id), h('h2', {}, c.name), h('p.soft', {}, `${c.school}，${c.code}`),
+      h('p', {}, `${c.lessons.length} 节课${c.wrong ? `，${c.wrong} 道错题` : ''}`), c.exam ? h('p.soft', {}, daysTo(c.exam)) : null)), h('button.course.new', { onclick: newCourse }, '加入一门课')),
+  ], 'open');
 }
 const daysTo = d => { const [y, m, day] = d.split('-').map(Number), n = Math.round((new Date(y, m - 1, day) - new Date().setHours(0, 0, 0, 0)) / 864e5); return n > 0 ? `离考试还有 ${n} 天` : n === 0 ? '今天考试' : '考试已结束'; };
 function newCourse() {
@@ -234,7 +221,7 @@ async function lesson(id) {
     const done = l.quiz.filter(q => q.done).length, right = l.quiz.filter(q => q.done && q.done.choice === q.done.answer).length;
     return [
       l.quiz.map((q, i) => h('section.question', {}, h('div.row.split', {}, h('span.soft', {}, `第 ${i + 1} 题，${q.level}`), pg(q.page)), h('h3.pre', {}, q.q),
-        choices(q, async k => { l = await api('quiz.answer', { id, qid: q.id, choice: k }); if (view.id === id) { const y = scrollY; paint(); scrollTo(0, y); } }),
+        choices(q, async k => { l = await api('quiz.answer', { id, qid: q.id, choice: k }); if (view.id === id) { const y = scrollY; pane.classList.add('still'); paint(); scrollTo(0, y); react(pane.querySelectorAll('.question')[i]); } }),
         q.done ? h('p.pre', {}, h('b', {}, q.done.choice === q.done.answer ? '答对了。' : '答错了，已放进错题本。'), q.done.why) : null,
         q.reported ? h('p.soft', {}, '已报错，这题不计入错题本。') : h('div', {}, h('button.quiet', { onclick: () => reportQ(q) }, '这题有错')))),
       done === l.quiz.length ? h('div.keycard', {}, h('h2', {}, `做完了，${l.quiz.length} 题对 ${right} 题`), h('p', {}, right === l.quiz.length ? '这节课掌握得很好。' : '错题会在下一节课前提醒你复习。'), h('div.row', {}, right < l.quiz.length ? h('a.btn', { href: '#wrong-' + l.cid }, '现在复习错题') : null, l.sample && demo ? null : h('button', { onclick: make(true) }, '再出 5 道'), h('a.btn', { href: '#course-' + l.cid }, '回到课程'))) : null,
@@ -242,17 +229,22 @@ async function lesson(id) {
   };
   const reportQ = q => modal('这题哪里有错？', close => h('form', { onsubmit: busy('正在提交', async e => { l = await api('quiz.report', { id, qid: q.id, why: values(e.target).why }); close(); paint(); toast('已报错，这题不计入错题本。'); }) }, field('说明（可不填）', { name: 'why', maxLength: 200 }, 'textarea'), h('button.main', {}, '提交报错')));
 
-  const pane = h('div.pane', { role: 'tabpanel' }), tabs = h('div.tabs', { role: 'tablist' });
+  const pane = h('div.pane', { role: 'tabpanel' }), tabs = h('div.tabs', { role: 'tablist' }), names = [['deck', '课件'], ['explain', '讲解'], ['ask', '提问'], ['quiz', '小测']];
+  tabs.append(...names.map(([k, n]) => h('button' + (k === 'deck' ? '.deck-tab' : ''), { role: 'tab', 'data-k': k, onclick: () => { view.tab = k; paint(); if (k === 'deck') showPage(view.page); } }, n)));
+  const slideTab = glide(tabs, 'button', b => b.getAttribute('aria-selected') === 'true');
   function paint() {
     const t = view.tab === 'deck' && !narrow.matches ? 'explain' : view.tab;
-    tabs.replaceChildren(...[['deck', '课件'], ['explain', '讲解'], ['ask', '提问'], ['quiz', '小测']].map(([k, n]) => h('button' + (k === 'deck' ? '.deck-tab' : ''), { role: 'tab', 'aria-selected': String(t === k), onclick: () => { view.tab = k; paint(); if (k === 'deck') showPage(view.page); } }, n)));
+    tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.k === t))); slideTab();
     deck.classList.toggle('off', t !== 'deck');
     pane.replaceChildren(...(t === 'deck' ? [] : t === 'ask' ? chat() : t === 'quiz' ? quiz() : explain()).flat(9).filter(Boolean));
   }
-  shell('home', [h('div', {}, h('a.soft', { href: '#course-' + l.cid }, '回到课程'), h('h2', {}, `第 ${l.no} 节　${l.title}`)), h('div.study', {}, deck, h('div', { style: 'grid-row:1;grid-column:-2' }, tabs, pane))], true);
+  shell('home', [h('div', {}, h('a.soft', { href: '#course-' + l.cid }, '回到课程'), h('h2', {}, `第 ${l.no} 节　${l.title}`)), h('div.study', {}, deck, h('div', { style: 'grid-row:1;grid-column:2' }, tabs, pane))], 'read');
+  scene?.show(false);
   paint(); showPage(view.page);
   redraw = () => { paint(); showPage(view.page); };
 }
+// 答对撒花瓣，答错摇一摇
+const react = box => { const bad = box?.querySelector('.opts .wrong'); if (bad) shake(bad); else burstAt(box?.querySelector('.opts .right')); };
 const choices = (q, pick, state = q.done) => h('div.opts', {}, q.options.map((o, k) => h('button' + (state ? (k === state.answer ? '.right' : k === state.choice ? '.wrong' : '') : ''), { disabled: !!state, onclick: busy(null, () => pick(k)) }, o, state && k === state.answer ? '（正确答案）' : '')));
 
 // ---------- 错题本 ----------
@@ -262,7 +254,7 @@ async function wrong(cid) {
   const item = w => {
     const box = h('section.question', {});
     const draw = res => box.replaceChildren(...[h('div.row.split', {}, h('a.soft', { href: '#lesson-' + w.lid, onclick: () => { Object.assign(view, { id: w.lid, page: w.page, tab: 'explain', draft: '', photo: null }); } }, `第 ${w.lesson} 节，课件第 ${w.page} 页`), h('span.soft', {}, `错过 ${w.fails} 次`)), h('h3.pre', {}, w.q),
-      choices(w, async k => { const r = await api('wrong.answer', { key: w.key, choice: k }); if (!r.right) w.fails++; draw({ ...r, choice: k }); }, res),
+      choices(w, async k => { const r = await api('wrong.answer', { key: w.key, choice: k }); if (!r.right) w.fails++; draw({ ...r, choice: k }); react(box); }, res),
       res ? h('p.pre', {}, h('b', {}, res.right ? '答对了，已移出错题本。' : '还没掌握，留在错题本里。'), res.why) : null].filter(Boolean));
     draw(null); return box;
   };
@@ -299,19 +291,23 @@ async function post(id) {
     field('你的回答', { name: 'body', id: 'rbody', required: true, maxLength: 3000 }, 'textarea'), h('label.tick', {}, h('input', { type: 'checkbox', name: 'anon', id: 'ranon' }), '匿名回答'), h('div', {}, h('button.main', {}, '发布回答')), p.mine ? null : h('p.soft', {}, '提问者点「有帮助」后，你会得到 1 棵小树苗。'));
   shell('home', [h('div', {}, h('a.soft', { href: '#home', onclick: e => { if (history.length > 1) { e.preventDefault(); history.back(); } } }, '返回'), h('h1', {}, p.title), h('p.soft', {}, byline(p), `，${when(p.at)}${p.page ? `，${p.lesson} 第 ${p.page} 页` : ''}`)), p.body ? h('p.pre', {}, p.body) : null, tools('post', p),
     h('ul.thread', {}, p.list.map(r => h('li', {}, h('p.pre', {}, r.body), h('p.soft', {}, byline(r), `，${when(r.at)}`, r.helpful ? h('span.good', {}, '　提问者觉得有帮助') : ''),
-      h('div.row', {}, r.canMark ? h('button', { onclick: busy('正在送出', async () => { await api('forum.helpful', { rid: r.id }); toast('已送出 1 棵小树苗。'); route(); }) }, '有帮助，送一棵小树苗') : null, tools('reply', r))))), f]);
+      h('div.row', {}, r.canMark ? h('button', { onclick: busy('正在送出', async () => { await api('forum.helpful', { rid: r.id }); toast('已送出 1 棵小树苗。'); await route(); burstAt(document.querySelector('.good')); }) }, '有帮助，送一棵小树苗') : null, tools('reply', r))))), f]);
 }
 
 // ---------- 树林 ----------
 async function forest(id) {
   const [f, list] = await Promise.all([api('forest.get', { id: id || me.id }), api('forest.list')]);
-  const own = f.id === me.id, c = h('canvas', { role: 'img', 'aria-label': `${f.nick}的树林，${f.trees} 棵树，${f.saplings} 棵小树苗` });
-  shell('forest', [h('div.row.split', {}, h('h1', {}, own ? '我的树林' : `${f.nick}的树林`), own ? null : h('a.btn', { href: '#forest' }, '回到我的树林')),
-    h('div.forest', {}, c, h('div.sum', {}, h('p.t', {}, h('span.num', {}, f.trees), '棵树'), h('p.s', {}, h('span.num', {}, f.saplings), '棵小树苗'))),
-    own ? h('p', {}, f.trees + f.saplings ? '树来自学习时长，每 25 分钟一棵。粉色的小树苗来自你帮助过的同学。' : '树林还是空的。点右上角的「计时」，学满 25 分钟就有第一棵树。') : null,
-    h('h2', {}, '参观同学的树林'),
-    list.length ? h('div.near', {}, list.map(u => h('a', { href: '#forest-' + u.id }, h('h3', {}, u.nick), h('p.soft', {}, `${u.trees} 棵树，${u.saplings} 棵小树苗`)))) : h('p', {}, '还没有同学公开树林。')]);
-  redraw = () => drawForest(c, f); redraw();
+  const own = f.id === me.id; let deep = 0;
+  const walk = d => { deep = scene?.deep(deep + d) ?? 0; };
+  const box = [h('div', {}, h('h1', {}, own ? '我的树林' : `${f.nick} 的树林`), h('p.count', {}, `${f.trees} 棵树，${f.saplings} 棵小树苗`), own ? h('p', {}, f.trees + f.saplings ? '树来自学习时长，粉色的小树苗来自你帮助过的同学。' : '这里还没有树。点右上角的「计时」，学满 25 分钟就长出第一棵。') : null),
+    h('div', {}, h('div.row', {}, h('button', { onclick: () => walk(.22) }, '往里走'), h('button', { onclick: () => walk(-.22) }, '往回走'), own ? null : h('a.btn', { href: '#forest' }, '回到我的树林')),
+      list.length ? h('div.near', { 'aria-label': '参观同学的树林' }, list.map(u => h('a', { href: '#forest-' + u.id }, h('h3', {}, u.nick), h('span', {}, `${u.trees} 棵树，${u.saplings} 棵小树苗`)))) : h('p', {}, '还没有同学公开树林。'))];
+  shell('forest', box, 'open'); scene?.stay('forest'); scene?.forest(f, 0);
+  const main = app.lastChild, tip = h('div.tip', { hidden: true }); main.append(tip);
+  main.addEventListener('wheel', e => { if (e.target.closest('.near') && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; if (document.documentElement.scrollHeight > innerHeight + 4) return; e.preventDefault(); walk(e.deltaY / 2600); }, { passive: false });
+  main.addEventListener('click', e => { if (!e.target.closest('a, button')) scene?.bloom(e.clientX, e.clientY); });
+  main.addEventListener('pointermove', e => { tip.style.left = `${e.clientX}px`; tip.style.top = `${e.clientY}px`; });
+  scene?.hover(i => { tip.hidden = i < 0; if (i >= 0) tip.textContent = `第 ${i + 1} 棵树，25 分钟`; });
 }
 
 // ---------- 我 ----------
@@ -336,10 +332,10 @@ async function route() {
   const pages = { home, course, lesson, wrong, forum, post, forest, me: mine };
   try { await (pages[name] || home)(id); if (now === turn && name !== 'lesson') scrollTo(0, 0); } catch (e) { if (now !== turn) return; onError(e); if (e.code === 'NOT_FOUND') go('home'); }
 }
-addEventListener('hashchange', route);
+addEventListener('hashchange', () => { if (me) route(); });
 let rz, lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(() => { if (me) paintTimer(); redraw?.(); }, 180); });
 
 await connect();
 if (session.get()) try { me = await api('me'); } catch (e) { if (e.code === 'AUTH') session.clear(); else onError(e); }
-if (me) afterTimer(me.timer);
+if (me) { scene?.forest(me); afterTimer(me.timer); }
 route();

@@ -2,7 +2,9 @@
 
 从第一节课陪你到期末的学习网站。上传老师的课件，得到带页码的讲解和小测；听不懂就换成故事，或者匿名问同课同学；学习时间会长成一片树林。
 
-手机竖屏和电脑横屏都能用。
+整个网站是一片可以走进去的 3D 花谷：草会被鼠标拨开，点草地会开花，往下滚动会从清晨走到星夜，学习得到的树就种在里面。
+
+手机竖屏和电脑横屏都能用。电脑较慢时会自动降低画质；系统设置了「减少动态效果」时，动画会关闭。
 
 ## 在自己电脑上运行
 
@@ -41,7 +43,10 @@
 | `public/core.mjs` | 全部业务规则（课程、错题、论坛、计时、树林） |
 | `public/app.mjs` | 页面和按钮 |
 | `public/style.css` | 颜色和版式 |
-| `public/trees.mjs` | 画树 |
+| `public/landing.mjs` | 首页的滚动漫步和互动小卡片 |
+| `public/scene.mjs` | 3D 花谷：地形、草、花、天空、镜头。改 `DAY` 可以换颜色 |
+| `public/paint.mjs` | 一笔一笔画花和树 |
+| `public/fx.mjs` | 卡片倾斜、按钮染色、花瓣等小动画 |
 | `public/files.mjs` | 读取 PDF、PPTX 和照片 |
 | `public/sample.mjs` | 示例课内容 |
 | `server/ai.mjs` | 全部 AI 提示词和调用，换模型只改这里 |
@@ -59,4 +64,4 @@
 
 ## 第三方组件
 
-PDF.js（Apache 2.0）、fflate（MIT）、Unbounded 字体（OFL 1.1）。许可证在 `public/vendor/`。
+PDF.js（Apache 2.0）、fflate（MIT）、three.js（MIT）、得意黑字体（OFL 1.1）。许可证在 `public/vendor/`。
