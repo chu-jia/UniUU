@@ -130,7 +130,8 @@ async function home() {
   const layer = h('div.tags', {}, tags);
   const gather = on => { lined = on || calm.matches; scene.line(lined); layer.classList.toggle('on', lined); layer.closest('main')?.classList.toggle('gathered', lined); call.textContent = exact(lined ? 'Off you go, play' : 'Line up, pick a course'); call.hidden = calm.matches || !cs.length; hint.textContent = !cs.length ? exact('No sprites yet. Add a course and one will appear.') : lined ? exact('Click a sprite to open its course') : L('{0} {0|sprite is|sprites are} playing. Click one', cs.length); };
   shell('home', [greet, layer, h('div.dock', {}, hint, h('div.row', {}, call, h('button', { type: 'button', onclick: newCourse }, 'Add a course')))], 'open');
-  const main = app.lastChild; gather(lined);
+  const main = app.lastChild, dock = main.querySelector('.dock'); gather(lined);
+  const measure = () => { if (!main.isConnected) return removeEventListener('resize', measure); scene.floor(dock.getBoundingClientRect().top + scrollY, document.querySelector('.helper')?.getBoundingClientRect().top); }; measure(); addEventListener('resize', measure); document.fonts?.ready.then(measure);
   scene.elves(cs.map(c => ({ id: c.id, stage: c.stage })), (at, hot) => { main.style.cursor = hot >= 0 ? 'pointer' : ''; at.forEach((p, i) => { tags[i].style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`; tags[i].classList.toggle('hot', i === hot); }); });
   // Click a sprite to open its course; click the grass and flowers grow
   main.addEventListener('click', e => { if (e.target.closest('a, button')) return; const i = scene.elfAt(e.clientX, e.clientY); if (i < 0) scene.bloom(e.clientX, e.clientY); else go('course-' + cs[i].id); });

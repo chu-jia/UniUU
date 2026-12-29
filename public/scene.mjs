@@ -130,10 +130,10 @@ export function createScene(canvas, { calm = false } = {}) {
       let e = elves.get(id);
       if (!e) {
         const u = { uTex: { value: texOf(stage) }, uAt: { value: new T.Vector3() }, uSq: { value: new T.Vector2(1, 1) }, uLean: { value: 0 }, uView: { value: new T.Vector2(0, 1) }, uLit: { value: 0 } };
-        const m = add(elfGeo, mat({ alphaToCoverage: true, side: T.DoubleSide, uniforms: u,
+        const m = add(elfGeo, mat({ blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneFactor, side: T.DoubleSide, uniforms: u, // canvas alpha stays 1, or the page shines through as a white rim
           vertexShader: `uniform vec3 uAt; uniform vec2 uSq,uView; uniform float uLean; varying vec2 v; varying float k; ${GROUND} void main(){ vec2 d=normalize(cameraPosition.xz-uAt.xz); vec2 s=vec2(d.y,-d.x); vec3 w=uAt; w.xz+=s*(position.x*uSq.x+uLean*position.y); w.y+=position.y*uSq.y; float x=uView.y>0.?uv.x:1.-uv.x; v=vec2((x*.984+.008+uView.x)/4.,uv.y); k=length(w-cameraPosition); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
           fragmentShader: `uniform sampler2D uTex; uniform vec3 uTint; uniform float uLit; varying vec2 v; varying float k; ${GROUND} void main(){ vec4 t=texture2D(uTex,v); float a=(t.a-.42)/max(fwidth(t.a),.0001)+.5; if(a<.05) discard; vec3 c=mix(t.rgb*mix(vec3(1.),uTint,.35),t.rgb,uNight)*(1.+uLit*.1); gl_FragColor=vec4(fogged(c,k*.4),clamp(a,0.,1.)); }` }));
-        const [x, z] = roam(); e = { id, m, u, x, z, fx: x, fz: z, nx: x, nz: z, tx: x, tz: z, t: 1, wait: Math.random() * 2, time: Math.random() * 2, act: 'roam', lean: 0, land: 9, up: 0, sink: 0, dir: 1, view: 0, turn: 0, ph: Math.random() * 9 }; elves.set(id, e);
+        const [x, z] = roam(); m.renderOrder = 5; e = { id, m, u, x, z, fx: x, fz: z, nx: x, nz: z, tx: x, tz: z, t: 1, wait: Math.random() * 2, time: Math.random() * 2, act: 'roam', lean: 0, land: 9, up: 0, sink: 0, dir: 1, view: 0, turn: 0, ph: Math.random() * 9 }; elves.set(id, e);
       }
       e.k = stage; e.f = FORM[stage]; e.u.uTex.value = texOf(stage); e.m.visible = true; band.push(e);
     }
@@ -142,7 +142,7 @@ export function createScene(canvas, { calm = false } = {}) {
   const line = on => {
     lined = on; const n = band.length; let D = 10.5, half, per; // more than two rows: stand further away
     for (;;) { half = Math.tan(cam.fov * Math.PI / 360) * D * cam.aspect; per = Math.max(2, Math.min(n || 1, Math.floor((half * 2 - .3) / (cam.aspect < 1 ? 1.75 : 2.25)))); if (Math.ceil(n / per) <= 2 || D > 22) break; D += 1.5; }
-    band.forEach((e, i) => { e.pal = null; if (!on) { e.rise = 0; e.time = 0; e.wait = Math.random() * .8; return; } const row = i / per | 0, cnt = Math.min(per, n - row * per); e.act = 'line'; go(e, pathX(HOME_Z - 9) + (i % per - (cnt - 1) / 2) * Math.min(2.9, half * 1.92 / per), HOME_Z + 1.5 - D); e.rise = row * 2.75 + .24; e.wait = i * .05; });
+    band.forEach((e, i) => { e.pal = null; if (!on) { e.rise = 0; e.time = 0; e.wait = Math.random() * .8; return; } const row = i / per | 0, cnt = Math.min(per, n - row * per); e.act = 'line'; go(e, pathX(HOME_Z - 9) + (i % per - (cnt - 1) / 2) * Math.min(2.9, half * 1.92 / per), HOME_Z + 1.5 - D); e.rise = row * (cam.aspect < 1 ? 3.05 : 2.75) + .24; e.wait = i * .05; });
     if (calm) band.forEach(e => { e.x = e.nx = e.fx = e.tx; e.z = e.nz = e.fz = e.tz; e.t = 1; e.up = e.rise || 0; e.sink = 0; e.view = 0; });
   };
   const moveElves = dt => {
@@ -183,6 +183,13 @@ export function createScene(canvas, { calm = false } = {}) {
     fragmentShader: `varying float a; uniform vec3 uSun; uniform float uNight; void main(){ float d=length(gl_PointCoord-.5)*2.; float g=pow(max(0.,1.-d),3.)+smoothstep(.22,.1,d)*.7; gl_FragColor=vec4(mix(uSun,vec3(1.,.93,.55),uNight),1.)*g*max(a,0.); }` })); flies.frustumCulled = false; scene.add(flies);
 
   // ---------- Camera ----------
+  // Lift the picture so the nearest sprite stands above the buttons; floor is the top edge of the buttons in pixels, side the top of the helper in the corner
+  let floor = 0, side = 0, shift = 0;
+  const clear = e => {
+    let want = 0;
+    if (floor && band.length && S.mode === 'home') { const z = lined ? band.reduce((m, b) => Math.max(m, b.tz), -1e9) : HOME_Z - 7.5, x = pathX(z), q = new T.Vector3(x, height(x, z) - .1, z).project(cam); want = Math.max(0, Math.min(H * .3, (1 - q.y) / 2 * H + shift - (lined && band.length > 1 && cam.aspect < 1 ? side : floor) + 12)); }
+    shift += (want - shift) * e; if (shift < .5 && !want) { if (cam.view?.enabled) cam.clearViewOffset(); shift = 0; } else cam.setViewOffset(W, H, 0, shift, W, H);
+  };
   const S = { walk: 0, time: 0, mode: 'walk', turn: 0, deep: 0 }, now = { z: 9, y: 3, time: 0, lift: 0, mx: 0, my: 0, turn: 0 }, ptr = { x: 0, y: 0, on: false };
   let W = 1, H = 1, on = true, raf = 0, last = 0, slow = 0, onHover = null, hot = -1;
   const size = () => { W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight; gl.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 60 : 46; cam.updateProjectionMatrix(); cloud.resize(gl.domElement.width, gl.domElement.height, cam.fov); };
@@ -198,7 +205,7 @@ export function createScene(canvas, { calm = false } = {}) {
     const z = now.z, x = pathX(z), bob = calm ? 0 : Math.sin(z * 1.1) * .06;
     cam.position.set(x + now.mx * .7, height(x, z) + 2.15 + now.lift + bob - now.my * .25, z);
     const lz = z - 13; cam.lookAt(pathX(lz) * .75 + x * .25 + now.mx * (S.mode === 'walk' ? 5.5 : 2.4) + now.turn, height(pathX(lz), lz) + 2.7 + now.lift * .5 - now.my * 1.1, lz);
-    cam.updateMatrixWorld(); U.uOff.value.set(Math.round(x), Math.round(z - 20));
+    cam.updateMatrixWorld(); clear(e); U.uOff.value.set(Math.round(x), Math.round(z - 20));
     if (ptr.on) { const p = pick(ptr.cx, ptr.cy); if (p) U.uMouse.value.lerp(p, snap ? 1 : 1 - Math.exp(-dt * 11)); }
     if (S.mode !== 'walk' && ptr.on && onHover) { let best = -1, bd = 1e9; const p = new T.Vector3(); spots.forEach((s, i) => { p.set(s.x, s.y, s.z); const dist = p.distanceTo(cam.position); p.project(cam); const px = (p.x + 1) / 2 * W, py = (1 - p.y) / 2 * H, rad = s.w * .5 * H / dist * 1.1; if (p.z < 1 && Math.hypot(px - ptr.cx, py - ptr.cy) < rad && dist < bd) { bd = dist; best = i; } }); if (best !== hot) { hot = best; cloud.U.uHot.value = best; onHover(best, ptr); } }
     moveElves(dt); cloud.U.uReveal.value = calm ? 1e3 : Math.min(1e3, cloud.U.uReveal.value + dt * (6 + cloud.U.uReveal.value * .9)); cloud.sort(cam, snap); gl.render(scene, cam);
@@ -217,7 +224,7 @@ export function createScene(canvas, { calm = false } = {}) {
     // from: the first tree to animate; leave it out to show them all at once
     forest(f, from = Infinity) { growForest(f, calm ? Infinity : from); poke(); }, deep(d) { S.deep = Math.max(0, Math.min(1, d)); poke(); return S.deep; },
     bloom(cx, cy, n = 5) { const p = pick(cx, cy); if (!p) return false; const { x, z } = p; for (let i = 0; i < n; i++) plant(x + (Math.random() - .5) * 1.7, z + (Math.random() - .5) * 1.7); poke(); return true; },
-    elves(list, fn) { setElves(list, fn); poke(); }, line(on) { line(on || calm); poke(); }, elfAt(x, y) { return (band.at || []).findIndex(p => Math.hypot(p.x - x, p.cy - y) < p.r); },
+    elves(list, fn) { setElves(list, fn); poke(); }, line(on) { line(on || calm); poke(); }, floor(y, corner = y) { floor = y; side = Math.min(y, corner); poke(); }, elfAt(x, y) { return (band.at || []).findIndex(p => Math.hypot(p.x - x, p.cy - y) < p.r); },
     hover(fn) { onHover = fn; }, show(v) { if (on === v) return; if (!v && on) { cloud.U.uReveal.value = 1e3; frame(.016, true); } on = v; run(); },
     snap() { frame(.016, true); }, tick(dt) { frame(dt); }, stats: () => ({ splats: cloud.n, sortMs: cloud.ms }), state: now,
   };
