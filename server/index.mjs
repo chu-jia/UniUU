@@ -31,6 +31,8 @@ const HEADERS = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY',
   'content-security-policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
 };
+// The copy of the pages on GitHub Pages may call this server; no other site may
+const FRIENDS = new Set(['https://chu-jia.github.io']);
 const MAX = 10 * 1024 * 1024;
 const readBody = req => new Promise((ok, no) => {
   const chunks = []; let size = 0;
@@ -44,6 +46,9 @@ http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     if (url.pathname === '/api') {
+      res.setHeader('vary', 'origin');
+      if (FRIENDS.has(req.headers.origin)) res.setHeader('access-control-allow-origin', req.headers.origin);
+      if (req.method === 'OPTIONS') { res.writeHead(204, { ...HEADERS, 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400' }); return res.end(); }
       if (req.method === 'GET') return json(200, { ok: true, uniuu: 1 });
       if (req.method !== 'POST' || !String(req.headers['content-type']).startsWith('application/json')) return json(405, { error: { code: 'INPUT', message: 'Wrong request method' } });
       let body;

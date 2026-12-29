@@ -112,3 +112,7 @@ Not built yet: comics, online course recommendations, mock exams, flashcards, re
 ## Third-party components
 
 PDF.js (Apache 2.0), fflate (MIT), three.js (MIT), and the fonts Fredoka, Nunito and Chiron GoRound TC (OFL 1.1). Licences are in `public/vendor/`; see [ASSETS.md](ASSETS.md) for every source.
+
+## The copy on GitHub Pages
+
+https://chu-jia.github.io/UniUU/ serves the same pages as the Render site and uses the same server for accounts, notes and AI. It is the content of `public/`, copied to the `UniUU` folder of the `chu-jia.github.io` repository. After changing anything in `public/`, copy it there again.

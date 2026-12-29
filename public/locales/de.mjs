@@ -354,6 +354,7 @@ export const WORDS = {
   'This PPTX will not open. Save it as a PDF and try again.': 'Diese PPTX lässt sich nicht öffnen. Speichere sie als PDF und versuch es noch einmal.',
   'Only PDF and PPTX work. Save old .ppt files as PPTX first.': 'Nur PDF und PPTX funktionieren. Speichere alte .ppt-Dateien zuerst als PPTX.',
   'This image will not open. Use a JPG or PNG.': 'Dieses Bild lässt sich nicht öffnen. Nimm ein JPG oder PNG.',
+  'The server is waking up. This can take up to a minute.': 'Der Server wacht gerade auf. Das kann bis zu einer Minute dauern.',
   'Cannot reach the server. Check your connection and try again.': 'Der Server ist nicht erreichbar. Prüfe deine Verbindung und versuch es noch einmal.',
   'The server had a problem. Please try again.': 'Der Server hatte ein Problem. Bitte versuch es noch einmal.',
   'Please fill in: {0}': 'Bitte ausfüllen: {0}',

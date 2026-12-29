@@ -370,6 +370,7 @@ export const WORDS = {
   'This PPTX will not open. Save it as a PDF and try again.': '这个 PPTX 打不开，请另存为 PDF 再上传',
   'Only PDF and PPTX work. Save old .ppt files as PPTX first.': '只支持 PDF 和 PPTX。旧的 .ppt 请先另存为 PPTX。',
   'This image will not open. Use a JPG or PNG.': '这张图片打不开，请换成 JPG 或 PNG',
+  'The server is waking up. This can take up to a minute.': '服务器正在醒来，最多需要一分钟。',
   'Cannot reach the server. Check your connection and try again.': '连不上服务器，请检查网络后再试。',
   'The server had a problem. Please try again.': '服务器出错了，请再试一次。',
   'Please fill in: {0}': '请填写{0}',

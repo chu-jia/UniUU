@@ -432,6 +432,7 @@ async function route() {
 addEventListener('hashchange', () => { if (me) route(); });
 let rz, lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(() => { if (me) paintTimer(); redraw?.(); }, 180); });
 
+addEventListener('uniuu:waking', () => { const t = 'The server is waking up. This can take up to a minute.', b = document.querySelector('.boot'); if (b) b.textContent = exact(t); else toast(t); });
 await connect(); if (!demo) syncInk(api);
 if (session.get()) try { me = await api('me'); } catch (e) { if (e.code === 'AUTH') session.clear(); else onError(e); }
 if (me) { scene?.forest(me); afterTimer(me.timer); }
