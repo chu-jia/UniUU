@@ -314,6 +314,7 @@ export const WORDS = {
   'Hide': '收起',
   'AI is not connected in the preview, so UU only answers questions about this site and the sample course.': '预览版没有接 AI，小优只会回答关于这个网站和示例课的问题。',
   'UU uses AI and can be wrong. Check anything important against your slides.': '小优用的是 AI，可能会说错，重要内容请对照课件。',
+  'Click to ask, drag to move': '点一下提问，按住可以拖动',
   'UU assistant, ask any time': '小优助手，随时提问',
   'Hi, I’m UU. Ask me about anything unclear in class, or what to study next.': '你好，我是小优。课上没懂的、不知道下一步学什么的，都可以问我。',
   'UU is thinking': '小优正在想',

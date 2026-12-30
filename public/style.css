@@ -317,3 +317,6 @@ main.page:has(.terms) { max-width: 1360px; } .terms { grid-template-columns: rep
 /* Phones: one low row of buttons above the menu, with the helper over it, so the sprites have the meadow to themselves */
 @media (max-width: 860px) { main.open:has(> .tags) { padding-bottom: 92px; } main.open:has(> .tags) > .dock { padding-inline: 0; gap: 8px; } main.open > .tags ~ .dock .hint { margin-right: 92px; font-size: 13px; } main.open > .tags ~ .dock .row { flex-wrap: nowrap; gap: 8px; } main.open > .tags ~ .dock .row button { padding: 8px 16px; font-size: 15px; line-height: 1.2; } body:has(main.open > .tags) .helper-box:not(:has(.helper-panel:not([hidden]))) { bottom: 146px; } }
 @media (max-width: 860px) { .nametag b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } }
+/* UU can be dragged: once moved, UU and the panel are placed by elf.mjs */
+.helper-box:not(.buddy) .helper { touch-action: none; cursor: grab; } .helper-box .helper.drag { cursor: grabbing; transition: none; } .helper.drag .spirit { animation: none; transform: scale(1.06) rotate(-4deg); } .helper-box.moved .helper { position: fixed; margin: 0; } .helper-box.moved .helper-panel { position: fixed; margin: 0; z-index: 1; }
+.near { padding-right: 150px; }

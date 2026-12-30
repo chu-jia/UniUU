@@ -299,6 +299,7 @@ export const WORDS = {
   'Hide': 'Ausblenden',
   'AI is not connected in the preview, so UU only answers questions about this site and the sample course.': 'In der Vorschau ist keine KI verbunden. UU beantwortet nur Fragen zu dieser Website und zum Beispielkurs.',
   'UU uses AI and can be wrong. Check anything important against your slides.': 'UU nutzt KI und kann sich irren. Prüfe Wichtiges anhand deiner Folien.',
+  'Click to ask, drag to move': 'Klicken zum Fragen, ziehen zum Verschieben',
   'UU assistant, ask any time': 'UU-Assistent, jederzeit fragen',
   'Hi, I’m UU. Ask me about anything unclear in class, or what to study next.': 'Hi, ich bin UU. Frag mich, was in der Vorlesung unklar war oder was du als Nächstes lernen sollst.',
   'UU is thinking': 'UU denkt nach',
