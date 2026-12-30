@@ -1,6 +1,6 @@
 // Small animations and a helper for building the page
 import { exact } from './i18n.mjs';
-const WORDS = new Set(['aria-label', 'placeholder', 'alt', 'label']);
+const WORDS = new Set(['aria-label', 'placeholder', 'alt', 'label', 'title']);
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 export function h(tag, props = {}, ...kids) {
   const [name, ...cls] = tag.split('.');
