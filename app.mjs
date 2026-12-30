@@ -1,4 +1,4 @@
-import { api, connect, session, demo } from './api.mjs';
+import { api, connect, session, demo, store } from './api.mjs';
 import { L, tr, exact, lang, locale, LANGS, setLang } from './i18n.mjs';
 import { treeIcon, hash } from './paint.mjs';
 import { h, calm, glide, burstAt, shake } from './fx.mjs';
@@ -108,9 +108,9 @@ function gate() {
   h('h2', { style: 'font-size:38px' }, 'Step into your valley'),
   field('Nickname (classmates see it, so skip your real name)', { name: 'nick', id: 'nick', required: true, maxLength: 16, autocomplete: 'off', placeholder: 'e.g. Night Owl' }),
   field('Who can visit your forest', { name: 'see', id: 'see' }, 'select'),
-  h('button.main', {}, 'Enter UniUU'), demo ? h('p.soft', {}, 'This is a preview. Your data stays in this browser.') : h('button.quiet', { type: 'button', onclick: () => swap(true) }, 'I already have an account'));
+  h('button.main', {}, 'Enter UniUU'), demo ? h('p.soft', {}, 'This is a preview. Your data stays in this browser.') : [h('p.soft', {}, 'This creates a new account, even if you have used this nickname before.'), h('div.had', {}, h('p', {}, 'Been here before?'), h('button', { type: 'button', onclick: () => swap(true) }, 'I already have an account'))]);
   const back = h('form', { hidden: true, onsubmit: busy('Entering', async e => { const v = values(e.target); session.set((await api('login', { name: v.name, password: v.password })).token); me = await api('me'); setClock(me.timer); scene?.forest(me); history.replaceState(null, '', '#home'); scrollTo(0, 0); route(); }) },
-    h('h2', { style: 'font-size:38px' }, 'Welcome back'), field('Login name', { name: 'name', id: 'lname', required: true, maxLength: 30, autocomplete: 'username' }), field('Password', { name: 'password', id: 'lpass', type: 'password', required: true, autocomplete: 'current-password' }), h('button.main', {}, 'Log in'), h('button.quiet', { type: 'button', onclick: () => swap(false) }, 'I am new here'));
+    h('h2', { style: 'font-size:38px' }, 'Welcome back'), field('Login name', { name: 'name', id: 'lname', required: true, maxLength: 30, autocomplete: 'username' }), field('Password', { name: 'password', id: 'lpass', type: 'password', required: true, autocomplete: 'current-password' }), h('button.main', {}, 'Log in'), h('p.soft', {}, 'You set these under Me, in the browser where you first entered.'), h('button.quiet', { type: 'button', onclick: () => swap(false) }, 'I am new here'));
   const swap = on => { f.hidden = on; back.hidden = !on; (on ? back : f).querySelector('input').focus(); };
   f.elements.see.append(h('option', { value: 'all' }, 'Everyone: shows nickname and tree count only'), h('option', { value: 'me' }, 'Only me'));
   open(h('div', {}, f, back));
@@ -124,7 +124,7 @@ async function home() {
   me = fresh; scene?.forest(me);
   const greet = h('div', {}, h('h1', {}, L('{0}, what shall we study today?', me.nick)), h('p.count', {}, me.trees + me.saplings ? h('a', { href: '#forest' }, L('You have {0} {0|tree|trees} and {1} {1|sapling|saplings} in the valley', me.trees, me.saplings)) : 'The valley is still empty. Press Timer at the top right and study for 25 minutes to grow your first tree.'));
   // Devices without 3D: the sprites stand on cards instead
-  if (!scene) return shell('home', [greet, h('div.courses', {}, cs.map(c => h('a.course', { href: '#course-' + c.id, 'data-tilt': true }, spirit(c.stage), h('h2', {}, c.name), h('p.soft', {}, L('{0}, {1}', school(c.school), c.code)), h('p', {}, summary(c)))), h('button.course.new', { onclick: newCourse }, 'Add a course'))], 'open');
+  if (!scene) return shell('home', [greet, h('div.courses', {}, cs.map(c => h('a.course', { href: '#course-' + c.id, 'data-tilt': true }, spirit(c.stage), h('h2', {}, c.name), h('p.soft', {}, L('{0}, {1}', school(c.school), c.code)), h('p', {}, summary(c)))), h('button.course.new', { onclick: newCourse }, 'Add a course'))], 'open'), remindLogin();
   const tags = cs.map(c => h('a.nametag', { href: '#course-' + c.id }, h('b', {}, c.name), h('small', {}, summary(c))));
   const call = h('button.light', { type: 'button', onclick: () => gather(!lined) }), hint = h('p.hint', { role: 'status' });
   const layer = h('div.tags', {}, tags);
@@ -135,7 +135,7 @@ async function home() {
   scene.elves(cs.map(c => ({ id: c.id, stage: c.stage })), (at, hot) => { main.style.cursor = hot >= 0 ? 'pointer' : ''; at.forEach((p, i) => { tags[i].style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`; tags[i].classList.toggle('hot', i === hot); }); });
   // Click a sprite to open its course; click the grass and flowers grow
   main.addEventListener('click', e => { if (e.target.closest('a, button')) return; const i = scene.elfAt(e.clientX, e.clientY); if (i < 0) scene.bloom(e.clientX, e.clientY); else go('course-' + cs[i].id); });
-  await evolve(cs);
+  await evolve(cs); remindLogin();
 }
 // Play the growth animation once
 async function evolve(cs) {
@@ -404,10 +404,18 @@ async function forest(id) {
 }
 
 // ---------- Me ----------
+const loginForm = (later = null) => [h('form', { style: 'max-width:520px', onsubmit: busy('Saving', async e => { const v = values(e.target); me = await api('me.login', v); toast('Saved.'); route(); }) }, field('Login name', { name: 'name', id: 'acname', value: me.login || '', required: true, minLength: 3, maxLength: 30, autocomplete: 'username' }), me.login ? field('Current password', { name: 'old', id: 'acold', type: 'password', required: true, autocomplete: 'current-password' }) : null, field(me.login ? 'New password' : 'Password (at least 8 characters)', { name: 'password', id: 'acpass', type: 'password', required: true, minLength: 8, maxLength: 200, autocomplete: 'new-password' }), h('div.row', {}, h('button.main', {}, me.login ? 'Change login' : 'Save login'), later, me.login ? h('button', { type: 'button', onclick: busy('Working', async () => { await api('me.logout'); await pdfStore.clear(); forgetInk(); session.clear(); me = null; location.hash = ''; route(); }) }, 'Log out and clear this device') : null)),
+  h('p.soft', {}, 'Write the password down: there is no email on file, so it cannot be reset. PDF files stay on the device where you uploaded them.')];
 // A login name and password open the same account on another device
 const account = () => h('section.account', {}, h('h2', {}, 'Use it on other devices'), h('p', {}, me.login ? L('Your login name is {0}. Log in with it on any device to find your courses and notes.', me.login) : 'Set a login name and password, then log in on your tablet or another computer. Without them you cannot get back in after clearing browser data.'),
-  h('form', { style: 'max-width:520px', onsubmit: busy('Saving', async e => { const v = values(e.target); me = await api('me.login', v); toast('Saved.'); route(); }) }, field('Login name', { name: 'name', id: 'acname', value: me.login || '', required: true, minLength: 3, maxLength: 30, autocomplete: 'username' }), me.login ? field('Current password', { name: 'old', id: 'acold', type: 'password', required: true, autocomplete: 'current-password' }) : null, field(me.login ? 'New password' : 'Password (at least 8 characters)', { name: 'password', id: 'acpass', type: 'password', required: true, minLength: 8, maxLength: 200, autocomplete: 'new-password' }), h('div.row', {}, h('button.main', {}, me.login ? 'Change login' : 'Save login'), me.login ? h('button', { type: 'button', onclick: busy('Working', async () => { await api('me.logout'); await pdfStore.clear(); forgetInk(); session.clear(); me = null; location.hash = ''; route(); }) }, 'Log out and clear this device') : null)),
-  h('p.soft', {}, 'Write the password down: there is no email on file, so it cannot be reset. PDF files stay on the device where you uploaded them.'));
+  ...loginForm());
+// Remind once per account: without a login name it only opens in this browser
+function remindLogin() {
+  if (demo || !me || me.login || store.get('uniuu.reminded') === me.id || !/^#?(home)?$/.test(location.hash) || document.querySelector('dialog')) return;
+  store.set('uniuu.reminded', me.id);
+  modal('Keep this account', close => h('div.account', {}, h('p', {}, L('{0}, your account opens only in this browser for now. Set a login name and password, and you can get back in from your phone or another computer.', me.nick)),
+    ...loginForm(h('button', { type: 'button', onclick: close }, 'Later')), h('p.soft', {}, 'We ask only once. You can also do this later under Me.')));
+}
 async function mine() {
   me = await api('me');
   const s = h('select', { name: 'see', id: 'mesee' }, h('option', { value: 'all', selected: me.publicForest }, 'Everyone: shows nickname and tree count only'), h('option', { value: 'me', selected: !me.publicForest }, 'Only me'));

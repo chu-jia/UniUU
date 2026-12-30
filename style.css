@@ -320,3 +320,7 @@ main.page:has(.terms) { max-width: 1360px; } .terms { grid-template-columns: rep
 /* UU can be dragged: once moved, UU and the panel are placed by elf.mjs */
 .helper-box:not(.buddy) .helper { touch-action: none; cursor: grab; } .helper-box .helper.drag { cursor: grabbing; transition: none; } .helper.drag .spirit { animation: none; transform: scale(1.06) rotate(-4deg); } .helper-box.moved .helper { position: fixed; margin: 0; } .helper-box.moved .helper-panel { position: fixed; margin: 0; z-index: 1; }
 .near { padding-right: 150px; }
+/* Start page: logging in is as visible as signing up */
+.gatein form > .main + .soft { margin-top: -6px; text-align: center; } .had { display: grid; gap: 8px; padding-top: 16px; border-top: 1px solid rgba(70, 100, 130, .25); } .had p { font-weight: 600; } .had button { background: #fff; box-shadow: inset 0 0 0 2px #14323c; font-weight: 600; }
+dialog .account { display: grid; gap: 14px; }
+@media (max-width: 860px) { .stop.gatein { align-items: start; padding-top: 74px; padding-bottom: 150px; } .gatein .sheet { gap: 0; padding-block: 26px; } .gatein form { gap: 12px; } .had { padding-top: 12px; } body:has(.walk + .pill a[href="#begin"].on) .buddy { opacity: 0; visibility: hidden; } #begin { scroll-margin-top: -76px; } .gatein form h2 { font-size: 29px !important; } }
